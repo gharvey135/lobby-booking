@@ -8,15 +8,17 @@ import { handle as handleEvent } from '../api/event.js';
 import { TablelistError } from '../lib/tablelist.js';
 import { resetMock } from '../lib/mock.js';
 import { normalizePhone } from '../lib/validate.js';
-import { getEvent } from '../lib/catalog.js';
+import { getEvent, bookableDates } from '../lib/catalog.js';
 
 const NOW = new Date('2026-10-01T18:00:00Z');
-const EVENT = 'fri-oct-9';
+const EVENT = '2026-10-09'; // a Friday, eight days after NOW
+// Tests that go through the API routes use the real clock, so they need a real upcoming night.
+const SOON = bookableDates()[1];
 const F1 = '6fd1087e43f1329e';
 const quiet = { error() {} };
 
 const guest = (over = {}) => ({
-  eventId: EVENT, tableId: 'F1', firstName: 'Georgia', lastName: 'Smith',
+  date: EVENT, tableId: 'F1', firstName: 'Georgia', lastName: 'Smith',
   phone: '(512) 555-0142', partySize: 6, notes: 'Birthday celebration', plannedBottles: 4, ...over,
 });
 
@@ -54,7 +56,7 @@ test('1. normal booking: creates one Tablelist reservation with the verified bod
   const c = fake();
   const r = await run(guest(), c);
   assert.equal(r.status, 200);
-  assert.equal(r.json.reservation.tableName, 'Table 1');
+  assert.equal(r.json.reservation.tableName, 'Table F1');
   assert.equal(r.json.reservation.bottleMinimum, 2);
   assert.equal(r.json.reservation.dateLabel, 'Friday, October 9');
   assert.equal(c.calls.create, 1);
@@ -66,7 +68,7 @@ test('1. normal booking: creates one Tablelist reservation with the verified bod
 });
 
 test('request body contains only documented Tablelist fields', () => {
-  const event = getEvent(EVENT);
+  const event = getEvent(EVENT, NOW);
   const body = buildTablelistBody(event, event.tables[0], { firstName: 'A', lastName: 'B', phone: '+15125550142', partySize: 2, notes: '', plannedBottles: null });
   const documented = ['date', 'type', 'name', 'firstName', 'lastName', 'email', 'phone', 'administrativeArea', 'assignedTo', 'tables', 'guestsExpected'];
   for (const k of Object.keys(body)) assert.ok(documented.includes(k), `${k} is not a documented field`);
@@ -84,7 +86,7 @@ test('2. table already taken: no create, conflict lists the real alternatives, t
   assert.equal(c.calls.create, 0);
   assert.ok(!r.json.availableTableIds.includes('F1'));
   assert.ok(!r.json.availableTableIds.includes('DJ1'));
-  assert.equal(r.json.availableTableIds.length, 10);
+  assert.equal(r.json.availableTableIds.length, 12);
 
   const again = await run(guest({ tableId: r.json.availableTableIds[0] }), c);
   assert.equal(again.status, 200);
@@ -147,7 +149,7 @@ test('3. duplicate submit: same guest, same table -> one reservation, same resul
 test('3b. rapid double tap through the API route makes one attempt', async () => {
   resetMock();
   process.env.TABLELIST_MODE = 'mock';
-  const body = guest({ tableId: 'F3', requestId: 'tap-1' });
+  const body = guest({ date: SOON, tableId: 'F3', requestId: 'tap-1' });
   const [a, b] = await Promise.all([handle({ method: 'POST', body }), handle({ method: 'POST', body })]);
   assert.equal(a.status, 200);
   assert.equal(a, b);
@@ -160,10 +162,13 @@ test('4. validation: missing and invalid fields come back per field, nothing is 
   assert.deepEqual(Object.keys(r.json.fields).sort(), ['firstName', 'lastName', 'partySize', 'phone', 'plannedBottles']);
   assert.equal(c.calls.list, 0);
 
-  assert.match((await run(guest({ partySize: 30 }), c)).json.fields.partySize, /seats up to 8/);
+  assert.match((await run(guest({ partySize: 30 }), c)).json.fields.partySize, /seats up to 10/);
   assert.match((await run(guest({ phone: '' }), c)).json.fields.phone, /enter your phone/);
   assert.equal((await run(guest({ tableId: 'NOPE' }), c)).status, 422);
-  assert.equal((await run(guest({ eventId: 'nope' }), c)).status, 404);
+  for (const date of ['nope', undefined, '2026-10-07', '2026-09-25', '2027-06-04']) {
+    // not a date, missing, a Wednesday, already past, too far ahead
+    assert.equal((await run(guest({ date }), c)).status, 404, String(date));
+  }
   assert.equal(c.calls.create, 0);
 });
 
@@ -215,9 +220,9 @@ test('notes can be kept out of the Tablelist name', async () => {
 });
 
 test('the public catalog exposes every table and no availability or Tablelist IDs', async () => {
-  const r = await handleEvent({ query: { event: EVENT } });
+  const r = await handleEvent({ query: { date: EVENT }, now: NOW });
   const text = JSON.stringify(r.json);
-  assert.equal(r.json.plan.tables.length, 12);
+  assert.equal(r.json.plan.tables.length, 14);
   assert.ok(!text.includes(F1));
   const keys = new Set(r.json.plan.tables.flatMap((t) => Object.keys(t)));
   for (const k of keys) assert.ok(!/tablelist|avail|booked|status|active/i.test(k), `${k} must not be public`);
@@ -226,15 +231,46 @@ test('the public catalog exposes every table and no availability or Tablelist ID
 test('mock mode scenarios: seeded conflict, flaky table, honeypot', async () => {
   resetMock();
   process.env.TABLELIST_MODE = 'mock';
-  const taken = await handle({ method: 'POST', body: guest({ tableId: 'F2' }) });
+  const taken = await handle({ method: 'POST', body: guest({ date: SOON, tableId: 'F2' }) });
   assert.equal(taken.status, 409);
   assert.ok(!taken.json.availableTableIds.includes('DJ5'));
 
-  const flaky = guest({ tableId: 'DJ6', partySize: 8 });
+  const flaky = guest({ date: SOON, tableId: 'DJ6', partySize: 8 });
   assert.equal((await handle({ method: 'POST', body: flaky })).status, 502);
   assert.equal((await handle({ method: 'POST', body: flaky })).status, 200);
 
-  const bot = await handle({ method: 'POST', body: guest({ tableId: 'F4', website: 'http://spam' }) });
+  const bot = await handle({ method: 'POST', body: guest({ date: SOON, tableId: 'F4', website: 'http://spam' }) });
   assert.equal(bot.json.reservation, null);
   assert.equal((await handle({ method: 'GET' })).status, 405);
+});
+
+test('date picker: offers Thu/Fri/Sat nights from today; a bad date in the link falls back', async () => {
+  const dates = bookableDates(NOW);
+  assert.deepEqual(dates.slice(0, 5), ['2026-10-01', '2026-10-02', '2026-10-03', '2026-10-08', '2026-10-09']);
+  assert.ok(dates.every((d) => [4, 5, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay())));
+
+  const page = await handleEvent({ query: { date: '2026-10-17' }, now: NOW });
+  assert.equal(page.json.event.dateLabel, 'Saturday, October 17');
+  assert.deepEqual(page.json.dates[0], { date: '2026-10-01', weekday: 'Thu', day: 'Oct 1', title: '' });
+  // A stale or bad date in the link lands on the next open night instead of an error.
+  assert.equal((await handleEvent({ query: { date: '2026-09-01' }, now: NOW })).json.event.date, '2026-10-01');
+
+});
+
+test('the date the guest picked is what Tablelist receives and what the confirmation shows', async () => {
+  let sent;
+  const c = fake({ beforeCreate: ({ body }) => { sent = body.date; } });
+  const r = await run(guest({ date: '2026-10-17' }), c);
+  assert.equal(sent, '2026-10-17');
+  assert.equal(r.status, 200);
+  assert.equal(r.json.reservation.dateLabel, 'Saturday, October 17');
+});
+
+test('S1 and S2 are bookable 2-bottle tables for up to 10, booked with their one Tablelist ID', async () => {
+  const c = fake();
+  const r = await run(guest({ tableId: 'S1', partySize: 10 }), c);
+  assert.equal(r.status, 200);
+  assert.equal(r.json.reservation.bottleMinimum, 2);
+  assert.deepEqual(c.rows[0].tables, [{ id: 'ccafe926ea45ac14', name: 'S1' }]);
+  assert.equal((await run(guest({ tableId: 'DJ2', lastName: 'Jones', phone: '5125550199' }), c)).json.reservation.bottleMinimum, 3);
 });

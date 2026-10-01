@@ -1,12 +1,15 @@
-import { getEvent, publicEvent, todayInVenue } from '../lib/catalog.js';
+import { getEvent, publicEvent, bookableDates } from '../lib/catalog.js';
 
-// The full table catalog for one event. Deliberately contains no availability.
-export async function handle({ query }) {
-  const event = getEvent(query?.event);
-  if (!event || event.date < todayInVenue()) {
-    return { status: 404, json: { ok: false, message: 'This booking link is no longer active. Please text us for a new one.' } };
+// The bookable nights and the full table catalog for one of them.
+// Deliberately contains no availability.
+export async function handle({ query, now = new Date() }) {
+  const dates = bookableDates(now);
+  if (!dates.length) {
+    return { status: 404, json: { ok: false, message: 'Online booking is not open right now. Please text us to reserve.' } };
   }
-  return { status: 200, json: { ok: true, ...publicEvent(event) } };
+  // An unknown or past date in the link falls back to the next open night.
+  const date = dates.includes(query?.date) ? query.date : dates[0];
+  return { status: 200, json: { ok: true, ...publicEvent(getEvent(date, now), dates) } };
 }
 
 export default async function handler(req, res) {

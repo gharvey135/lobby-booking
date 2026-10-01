@@ -3,11 +3,12 @@
 // until a booking attempt is refused; only then does the server send it.
 
 const app = document.getElementById('app');
-const eventId = new URLSearchParams(location.search).get('event') || '';
-const STORE = `lobby-booking:${eventId || 'default'}`;
+const linkDate = new URLSearchParams(location.search).get('date') || '';
+const STORE = 'lobby-booking';
 
 const state = {
   data: null,
+  date: null, // the night being booked, YYYY-MM-DD
   screen: 'select',
   tableId: null,
   form: { firstName: '', lastName: '', phone: '', partySize: 0, plannedBottles: 0, notes: '', website: '' },
@@ -22,8 +23,8 @@ const state = {
 // Survive a refresh, including one right after confirming.
 function save() {
   try {
-    const { screen, tableId, form, available, confirmation, requestId } = state;
-    sessionStorage.setItem(STORE, JSON.stringify({ screen, tableId, form, available, confirmation, requestId }));
+    const { date, screen, tableId, form, available, confirmation, requestId } = state;
+    sessionStorage.setItem(STORE, JSON.stringify({ date, screen, tableId, form, available, confirmation, requestId }));
   } catch {}
 }
 function restore() {
@@ -34,6 +35,7 @@ function restore() {
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const guestsText = (t) => (t.minimumCapacity > 1 ? `${t.minimumCapacity}–${t.maximumCapacity} guests` : `Up to ${t.maximumCapacity} guests`);
 const table = () => state.data.plan.tables.find((t) => t.localId === state.tableId) || null;
 const isGone = (t) => state.available !== null && !state.available.includes(t.localId);
 const newRequestId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
@@ -55,17 +57,24 @@ function go(screen) {
 
 // ---------- Screen 1: select ----------
 
+function shapeSvg(shape, x, y, w, h, cls = '') {
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const c = cls ? ` class="${cls}"` : '';
+  if (shape === 'circle') return `<ellipse${c} cx="${cx}" cy="${cy}" rx="${w / 2}" ry="${h / 2}"/>`;
+  if (shape === 'diamond') {
+    const side = w / Math.SQRT2;
+    return `<rect${c} x="${cx - side / 2}" y="${cy - side / 2}" width="${side}" height="${side}" rx="0.8" transform="rotate(45 ${cx} ${cy})"/>`;
+  }
+  return `<rect${c} x="${x}" y="${y}" width="${w}" height="${h}" rx="1.4"/>`;
+}
+
 function mapSvg() {
   const { plan } = state.data;
   const fixtures = plan.fixtures
     .map((f) => {
-      const cx = f.x + f.width / 2;
-      const cy = f.y + f.height / 2;
-      const shape =
-        f.shape === 'circle'
-          ? `<ellipse class="fixture" cx="${cx}" cy="${cy}" rx="${f.width / 2}" ry="${f.height / 2}"/>`
-          : `<rect class="fixture" x="${f.x}" y="${f.y}" width="${f.width}" height="${f.height}" rx="1.2"/>`;
-      return `${shape}<text class="fixture-label" x="${cx}" y="${cy}">${esc(f.label)}</text>`;
+      const label = f.label ? `<text class="fixture-label" x="${f.x + f.width / 2}" y="${f.y + f.height / 2}">${esc(f.label)}</text>` : '';
+      return shapeSvg(f.shape, f.x, f.y, f.width, f.height, f.solid ? 'fixture solid' : 'fixture') + label;
     })
     .join('');
 
@@ -75,21 +84,29 @@ function mapSvg() {
       const cx = x + t.width / 2;
       const cy = y + t.height / 2;
       const gone = isGone(t);
+      const roomy = t.shape === 'rect'; // only square tables have room for the minimum
       const cls = `table${t.localId === state.tableId ? ' selected' : ''}${gone ? ' gone' : ''}`;
-      const shape =
-        t.shape === 'circle'
-          ? `<ellipse cx="${cx}" cy="${cy}" rx="${t.width / 2}" ry="${t.height / 2}"/>`
-          : `<rect x="${x}" y="${y}" width="${t.width}" height="${t.height}" rx="1.6"/>`;
       const a11y = gone
         ? 'aria-disabled="true"'
         : `tabindex="0" role="button" aria-pressed="${t.localId === state.tableId}" aria-label="${esc(t.displayName)}, ${plural(t.bottleMinimum, 'bottle')} minimum"`;
-      return `<g class="${cls}" data-table="${esc(t.localId)}" ${a11y}>${shape}
-        <text x="${cx}" y="${cy - 1.2}">${esc(t.label)}</text>
-        <text class="min" x="${cx}" y="${cy + 3}">${t.bottleMinimum} BTL</text></g>`;
+      return `<g class="${cls}" data-table="${esc(t.localId)}" ${a11y}>
+        <circle class="hit" cx="${cx}" cy="${cy}" r="${Math.max(t.width, t.height) / 2 + 0.4}"/>
+        ${shapeSvg(t.shape, x, y, t.width, t.height)}
+        <text x="${cx}" y="${roomy ? cy - 1.2 : cy}">${esc(t.label)}</text>
+        ${roomy ? `<text class="min" x="${cx}" y="${cy + 2.8}">${t.bottleMinimum} BTL</text>` : ''}</g>`;
     })
     .join('');
 
   return `<svg class="map" viewBox="0 0 ${plan.width} ${plan.height}" role="group" aria-label="Table map">${fixtures}${tables}</svg>`;
+}
+
+function datePicker() {
+  return `<div class="dates" role="radiogroup" aria-label="Choose your date">${state.data.dates
+    .map((d) => {
+      const on = d.date === state.data.event.date;
+      return `<button type="button" class="date${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-date="${d.date}"><span>${esc(d.weekday)}</span><b>${esc(d.day)}</b>${d.title ? `<i>${esc(d.title)}</i>` : ''}</button>`;
+    })
+    .join('')}</div>`;
 }
 
 function legend() {
@@ -110,7 +127,7 @@ function selectScreen() {
   const sheet = t
     ? `<div class="sheet-row">
          <div><p class="eyebrow">${esc(state.data.categories[t.category]?.label || '')}</p><p class="sheet-title">${esc(t.displayName)}</p></div>
-         <p class="sheet-facts"><b>${t.minimumCapacity}–${t.maximumCapacity} guests</b><br><b>${plural(t.bottleMinimum, 'bottle')} minimum</b><br>${esc(t.description)}</p>
+         <p class="sheet-facts"><b>${guestsText(t)}</b><br><b>${plural(t.bottleMinimum, 'bottle')} minimum</b><br>${esc(t.description)}</p>
        </div>
        <button class="btn" data-act="continue">Continue</button>`
     : `<p class="sheet-hint">Tap a table to see its details</p>`;
@@ -118,6 +135,8 @@ function selectScreen() {
   return `<section class="screen">
     ${state.notice ? `<div class="notice" role="alert"><strong>${esc(state.notice.title)}</strong><span>${esc(state.notice.text)}</span></div>` : ''}
     <p class="eyebrow">Step 1 of 3</p>
+    <h2>Choose your night</h2>
+    ${datePicker()}
     <h2>Select your table</h2>
     <p class="sub">${esc(venue.bookingInfo)}</p>
     <div class="map-wrap">${mapSvg()}</div>
@@ -135,7 +154,7 @@ function tableCard(withPlanned) {
   const planned = state.form.plannedBottles;
   return `<div class="card">
     <div class="card-head"><h3>${esc(t.displayName)}</h3><button class="link" data-act="change">Change</button></div>
-    <p class="fine" style="margin-top:6px">${t.minimumCapacity}–${t.maximumCapacity} guests · ${esc(t.description)}</p>
+    <p class="fine" style="margin-top:6px">${guestsText(t)} · ${esc(t.description)}</p>
     <div class="pair">
       <div class="required"><span class="k">Table minimum</span><span class="v">${plural(t.bottleMinimum, 'bottle')}</span></div>
       ${withPlanned ? `<div><span class="k">Planned order</span><span class="v">${planned ? plural(planned, 'bottle') : 'Not specified'}</span></div>` : `<div><span class="k">Date</span><span class="v">${esc(state.data.event.dateLabel.split(',').slice(1).join(',').trim())}</span></div>`}
@@ -276,7 +295,7 @@ async function confirm() {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        eventId: state.data.event.id,
+        date: state.data.event.date,
         tableId: state.tableId,
         ...state.form,
         plannedBottles: state.form.plannedBottles || null,
@@ -301,7 +320,12 @@ async function confirm() {
     state.requestId = null;
     state.notice = state.available.length
       ? { title: 'That table was just reserved.', text: 'Please choose another table.' }
-      : { title: 'That table was just reserved.', text: 'There are no other tables open for this night. Please text us and we will help.' };
+      : { title: 'That table was just reserved.', text: 'There are no other tables open that night. Choose another date, or text us and we will help.' };
+    return go('select');
+  }
+
+  if (body?.code === 'EVENT') {
+    state.notice = { title: 'That date is no longer open.', text: 'Please choose another date.' };
     return go('select');
   }
 
@@ -322,7 +346,11 @@ async function confirm() {
 
 function render() {
   const screens = { select: selectScreen, info: infoScreen, review: reviewScreen, success: successScreen };
+  const datesScroll = app.querySelector('.dates')?.scrollLeft; // keep the date strip where the guest left it
   app.innerHTML = screens[state.screen]();
+  const dates = app.querySelector('.dates');
+  if (dates && datesScroll !== undefined) dates.scrollLeft = datesScroll;
+  else app.querySelector('.date.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
 }
 
 function pickTable(id) {
@@ -344,7 +372,28 @@ function readForm() {
   save();
 }
 
+async function pickDate(date) {
+  if (date === state.data.event.date) return;
+  try {
+    await load(date);
+  } catch {
+    state.notice = { title: 'We could not load that date.', text: 'Please check your connection and try again.' };
+    return render();
+  }
+  // Availability, the attempt and any error belong to the previous night.
+  state.available = null;
+  state.requestId = null;
+  state.notice = null;
+  if (!table()) state.tableId = null;
+  save();
+  render();
+  app.querySelector('.date.on')?.focus();
+}
+
 app.addEventListener('click', (e) => {
+  const dateEl = e.target.closest('[data-date]');
+  if (dateEl) return pickDate(dateEl.dataset.date);
+
   const tableEl = e.target.closest('[data-table]');
   if (tableEl) return pickTable(tableEl.dataset.table);
 
@@ -393,19 +442,25 @@ app.addEventListener('submit', (e) => {
   app.querySelector('.invalid input, .invalid button')?.focus();
 });
 
+// Fetches the catalog for one night. The server falls back to the next open
+// night if the date asked for cannot be booked.
+async function load(date) {
+  const res = await fetch(`/api/event${date ? `?date=${encodeURIComponent(date)}` : ''}`);
+  const body = await res.json();
+  if (!body.ok) throw new Error(body.message);
+  state.data = body;
+  state.date = body.event.date;
+  document.getElementById('eventLine').textContent = `${body.event.title ? `${body.event.title} · ` : ''}VIP Tables`;
+}
+
 async function start() {
+  restore();
   try {
-    const res = await fetch(`/api/event${eventId ? `?event=${encodeURIComponent(eventId)}` : ''}`);
-    const body = await res.json();
-    if (!body.ok) throw new Error(body.message);
-    state.data = body;
+    await load(state.date || linkDate);
   } catch (err) {
     app.innerHTML = `<p class="loading-line">${esc(err?.message && !/fetch|JSON/i.test(err.message) ? err.message : 'We could not load the table map. Please refresh, or text us.')}</p>`;
     return;
   }
-
-  document.getElementById('eventLine').textContent = `${state.data.event.dateLabel} · VIP Tables`;
-  restore();
   if (!state.confirmation && state.screen === 'success') state.screen = 'select';
   if (state.screen !== 'success' && !table()) { state.tableId = null; state.screen = 'select'; }
   render();

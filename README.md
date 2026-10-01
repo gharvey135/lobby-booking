@@ -2,15 +2,17 @@
 
 A mobile web page a guest opens from a text message:
 
-**pick a table → enter name, phone and party size → confirm → the reservation
-appears in Tablelist.** No app, no login, no payment.
+**pick a night → pick a table → enter name, phone and party size → confirm →
+the reservation appears in Tablelist on that night.** No app, no login, no payment.
 
 Staff do not re-type anything. Tablelist stays the only record of reservations.
 
 ## How it behaves
 
-- The first screen shows the whole floor map and each table's bottle minimum.
-  It never shows which tables are taken.
+- The first screen shows the upcoming nights, the whole floor map and each
+  table's bottle minimum. It never shows which tables are taken.
+- The night the guest picks is the date the reservation is created on in
+  Tablelist, and the date shown on their confirmation.
 - Availability is checked when the guest taps **Confirm & Reserve**.
 - If the table has been taken in the meantime, the guest sees "That table was
   just reserved. Please choose another table." and the map then shows which
@@ -22,7 +24,7 @@ Staff do not re-type anything. Tablelist stays the only record of reservations.
 
 | Path | What it is |
 |---|---|
-| `config/venue.js` | **The file you edit.** Tables, minimums, capacities, map positions, events, dress code, policies. |
+| `config/venue.js` | **The file you edit.** Tables, minimums, capacities, map positions, bookable nights, dress code, policies. |
 | `public/` | The page the guest sees (`index.html`, `app.js`, `styles.css`). |
 | `api/event.js` | Sends the table catalog to the page. |
 | `api/reservations.js` | Receives the booking and talks to Tablelist. |
@@ -80,36 +82,49 @@ and is ignored by Git. `.env.example` shows the format with no secrets.
 Open `config/venue.js`. Each table is one line:
 
 ```js
-T('F1', ['6fd1087e43f1329e', '4bd473f6eb88a272'], 'floor', 2, 21),
+T('F5', ['59f614f951c134d8', '8c7c1ffb5350449f'], 'floor', 'diamond', 9.15, 17.65, 11.9),
 ```
 
-That is: name, its two Tablelist IDs (do not change these), category, and its
-position on the map (left, top) on a 100 × 68 grid.
+That is: name, its Tablelist IDs (do not change these), category, shape
+(`rect`, `diamond` or `circle`), position on the map (left, top, on a
+100 × 65 grid) and size.
 
-Floor tables default to 6–8 guests and a 2 bottle minimum, DJ tables to 8–10
-guests and 3 bottles. To change one table, add the fields at the end:
+Every table seats up to 10. Floor tables (F1–F6, S1, S2) have a 2 bottle
+minimum and DJ tables (DJ1–DJ6) have 3. Those defaults are in `DEFAULTS` and
+`T` just above the table list. To change one table, add fields at the end:
 
 ```js
-T('DJ1', [...], 'dj', 2, 46, { bottleMinimum: 5, maximumCapacity: 12, description: 'Best seat in the house' }),
+T('DJ1', [...], 'dj', 'rect', 86.6, 51.2, 11.4, { bottleMinimum: 5, maximumCapacity: 12 }),
 ```
 
-To change every table in a category, edit the defaults inside `T` at the top
-of the same file. To take a table off the map add `{ active: false }`.
+To take a table off the map add `{ active: false }`. The dance floor, DJ booth
+and front door are in `fixtures` and cannot be booked.
 
-## Changing the date or adding a night
+## Changing which nights can be booked
 
-In the same file, under `events`:
+In the same file, under `schedule`:
 
 ```js
-'fri-oct-9': { title: 'Friday Night', date: '2026-10-09', doors: '10 PM', floorPlan: 'main', tableOverrides: {} },
+openWeekdays: [4, 5, 6],   // Thursday, Friday, Saturday
+weeksAhead: 8,             // how far ahead guests can book
+doors: '10 PM',
+closedDates: [],           // e.g. ['2026-11-26'] to hide a night
+extraDates: [],            // e.g. ['2026-12-31'] to add one
+nights: {},                // anything different about one night
 ```
 
-The name on the left becomes the link: `https://your-site/book?event=fri-oct-9`.
-Add a line per night. `tableOverrides` changes tables for that night only, for
-example `{ DJ1: { bottleMinimum: 5 }, F6: { active: false } }`.
+Guests see every open night from today through `weeksAhead`. For a night with
+a different doors time, a name, or different minimums:
 
-A link stops working the day after its date. `defaultEventId` is the night
-shown when the link has no `?event=`.
+```js
+nights: {
+  '2026-10-31': { title: 'Halloween', doors: '9 PM', tableOverrides: { DJ1: { bottleMinimum: 5 } } },
+},
+```
+
+The plain link `https://your-site/book` opens on the next open night. To send
+a guest straight to a night, add the date: `/book?date=2026-10-09`. They can
+still change it.
 
 ## Connecting Tablelist for real
 
@@ -135,7 +150,7 @@ vercel --prod
 ```
 
 Vercel prints the site address. The booking link is that address plus
-`/book?event=fri-oct-9`. After any change to `config/venue.js`, run
+`/book`. After any change to `config/venue.js`, run
 `vercel --prod` again.
 
 If you would rather deploy from GitHub: push this folder to a private
@@ -147,11 +162,11 @@ Project → Settings → Environment Variables. No build settings are needed.
 Tablelist offers this account no test environment, so nothing has ever been
 written to Tablelist by this app. Do this once:
 
-1. Add a throwaway event far in the future to `config/venue.js`.
-2. Run `npm run dev`, open its link, and book a table as yourself.
+1. Add a throwaway date far in the future to `extraDates` in `config/venue.js`.
+2. Run `npm run dev`, pick that date, and book a table as yourself.
 3. In Tablelist, check the reservation is on the right night, on the right
    table on the floor plan, with the name, phone and party size.
-4. Cancel it in Tablelist and remove the throwaway event.
+4. Cancel it in Tablelist and remove the throwaway date.
 
 If step 3 looks wrong, do not go live; the details are in
 `TABLELIST_INTEGRATION_NOTES.md`.
@@ -165,7 +180,8 @@ If step 3 looks wrong, do not go live; the details are in
 - **Tables have two sets of IDs in your account**, and which set a night uses
   varies. The app works out the right one from that night's existing
   reservations. On a night with no reservations at all it uses the first set
-  and says so in the server log.
+  and says so in the server log. S1 and S2 have only ever had one ID, so that
+  one is always used.
 - **No notes or bottle-count field.** See below.
 - **No way to list tables or minimums** from Tablelist, which is why they live
   in `config/venue.js`.
@@ -191,13 +207,11 @@ planned bottles are then not saved anywhere.
 
 These were chosen to get a working page and are all in `config/venue.js`:
 
-- **Map positions.** Laid out from `tablelist_floor_map_v6.png`: DJ1–3 and
-  DJ4–6 either side of the DJ booth, F1–3 and F4–6 either side of the dance
-  floor. Which physical table is which number is a guess.
-- **Capacities** (6–8 floor, 8–10 DJ) and **minimums** (2 and 3 bottles) are
-  the examples from the brief, not confirmed figures.
-- **Dress code, policies, doors time** are placeholder wording.
-- **Events** are Friday Oct 9 and Saturday Oct 10, 2026.
+- **Venue copy** (dress code, policies, booking blurb, contact line) and the
+  **10 PM doors time** are placeholder wording for you to replace.
+- **Open nights** are Thursday, Friday and Saturday, bookable up to 8 weeks
+  ahead, including tonight. That is taken from the nights your Tablelist
+  history has reservations on.
 - Guests cannot book more people than a table's maximum; they are told to pick
   a larger table or text the venue.
 - US phone numbers, or international with a leading `+`. Email is not asked for.

@@ -116,8 +116,10 @@ How the app copes (`resolveTablelistId` in `lib/reserve.js`):
 other set's ID on a given night (rejects it, or stores it but shows it off the
 floor plan). This can only matter on a night with no reservations yet.
 
-F1–F6 and DJ1–DJ6 are on the map. DJ, P1, P2, S1 and S2 are not: they are
-rarely used and each exists in only one set.
+F1–F6, DJ1–DJ6, S1 and S2 are on the map. S1 and S2 have only one known ID
+each (set 1), so that ID is used on every night; whether Tablelist accepts it
+on a set-0 night is **[unverified]**. DJ (the booth), P1 and P2 are not
+bookable.
 
 A table that has never been reserved cannot be discovered through the API. If a
 table is added in Tablelist, reserve it once by hand, then read its ID with the
@@ -129,7 +131,7 @@ list call above.
 
 | Field | Type | Required | We send |
 |---|---|---|---|
-| date | string | yes | event date, `YYYY-MM-DD` |
+| date | string | yes | the night the guest picked, `YYYY-MM-DD` |
 | type | TABLE / GUEST_LIST / TALLY / TICKET | yes | `TABLE` |
 | firstName | string or null | yes | yes |
 | lastName | string or null | yes | yes |
@@ -280,7 +282,7 @@ Tablelist, then cancel it there.
 - **No database.** Tablelist is the only record of reservations. Tables are
   static config.
 - **Static page + two serverless functions on Vercel**, no framework, no
-  dependencies. `GET /api/event` serves the catalog; `POST /api/reservations`
+  dependencies. `GET /api/event` serves the bookable nights and the catalog; `POST /api/reservations`
   does the booking.
 - **Check, create, re-check** instead of trusting Tablelist to reject, for the
   reasons under Availability.
