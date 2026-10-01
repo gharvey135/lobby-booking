@@ -454,6 +454,7 @@ async function load(date) {
   if (!body.ok) throw new Error(body.message);
   state.data = body;
   state.date = body.event.date;
+  document.getElementById('testBanner').hidden = !body.testMode;
   document.getElementById('eventLine').textContent = `${body.event.title ? `${body.event.title} · ` : ''}VIP Tables`;
 }
 
