@@ -2,7 +2,7 @@
 
 A mobile web page a guest opens from a text message:
 
-**pick a night → pick a table → enter name, phone and party size → confirm →
+**pick a night → pick one or more tables → enter name, phone and party size → confirm →
 the reservation appears in Tablelist on that night.** No app, no login, no payment.
 
 Staff do not re-type anything. Tablelist stays the only record of reservations.
@@ -13,10 +13,15 @@ Staff do not re-type anything. Tablelist stays the only record of reservations.
   table's bottle minimum. It never shows which tables are taken.
 - The night the guest picks is the date the reservation is created on in
   Tablelist, and the date shown on their confirmation.
+- A guest can select several tables; they are booked together as one Tablelist
+  reservation. Capacity and bottle minimums add up (two floor tables = up to
+  20 guests, 4 bottle minimum).
 - Availability is checked when the guest taps **Confirm & Reserve**.
 - If the table has been taken in the meantime, the guest sees "That table was
   just reserved. Please choose another table." and the map then shows which
-  tables are still open. Everything they typed is kept.
+  tables are still open. Everything they typed is kept. If they chose several
+  tables and only one is taken, nothing is booked, the taken one is named, and
+  the others stay selected.
 - The confirmation screen only appears after Tablelist has accepted the
   reservation.
 

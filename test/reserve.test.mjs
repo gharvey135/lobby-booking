@@ -70,7 +70,7 @@ test('1. normal booking: creates one Tablelist reservation with the verified bod
 
 test('request body contains only documented Tablelist fields', () => {
   const event = getEvent(EVENT, NOW);
-  const body = buildTablelistBody(event, event.tables[0], { firstName: 'A', lastName: 'B', phone: '+15125550142', partySize: 2, notes: '', plannedBottles: null });
+  const body = buildTablelistBody(event, [event.tables[0]], { firstName: 'A', lastName: 'B', phone: '+15125550142', partySize: 2, notes: '', plannedBottles: null });
   const documented = ['date', 'type', 'name', 'firstName', 'lastName', 'email', 'phone', 'administrativeArea', 'assignedTo', 'tables', 'guestsExpected'];
   for (const k of Object.keys(body)) assert.ok(documented.includes(k), `${k} is not a documented field`);
   assert.equal(body.name, 'A B (party of 2)');
@@ -274,4 +274,39 @@ test('S1 and S2 are bookable 2-bottle tables for up to 10, booked with their one
   assert.equal(r.json.reservation.bottleMinimum, 2);
   assert.deepEqual(c.rows[0].tables, [{ id: 'ccafe926ea45ac14', name: 'S1' }]);
   assert.equal((await run(guest({ tableId: 'DJ2', lastName: 'Jones', phone: '5125550199' }), c)).json.reservation.bottleMinimum, 3);
+});
+
+test('multi-table: one Tablelist reservation holding every chosen table, minimums and capacity add up', async () => {
+  const c = fake();
+  const r = await run(guest({ tableId: undefined, tableIds: ['F1', 'DJ2'], partySize: 18 }), c);
+  assert.equal(r.status, 200);
+  assert.equal(c.calls.create, 1);
+  assert.deepEqual(c.rows[0].tables.map((t) => t.name), ['F1', 'DJ2']);
+  assert.equal(r.json.reservation.tableName, 'Table F1 + DJ Table 2');
+  assert.equal(r.json.reservation.bottleMinimum, 5);
+  assert.match((await run(guest({ tableIds: ['F3', 'F4'], lastName: 'Jones', phone: '5125550199', partySize: 21 }), c)).json.fields.partySize, /Your tables seat up to 20/);
+
+  // Same guest sending the same pair again gets the same reservation back.
+  const again = await run(guest({ tableIds: ['DJ2', 'F1'], partySize: 18 }), c);
+  assert.equal(again.json.reservation.reference, r.json.reservation.reference);
+  assert.equal(c.calls.create, 1);
+});
+
+test('multi-table conflict: one taken table blocks the whole booking and is named; the rest stay available', async () => {
+  const c = fake();
+  c.add(other('fbd811b5cadc32e5', 'DJ2'));
+  const r = await run(guest({ tableIds: ['F1', 'DJ2'] }), c);
+  assert.equal(r.status, 409);
+  assert.equal(c.calls.create, 0, 'nothing is booked, not even the free table');
+  assert.deepEqual(r.json.unavailableTableIds, ['DJ2']);
+  assert.ok(r.json.availableTableIds.includes('F1'));
+
+  // Race on just one of two tables: the whole reservation is withdrawn.
+  const d = fake({ beforeCreate: ({ add }) => add(other('fbd811b5cadc32e5', 'DJ2')) });
+  const raced = await run(guest({ tableIds: ['F1', 'DJ2'] }), d);
+  assert.equal(raced.status, 409);
+  assert.equal(d.calls.cancel.length, 1);
+  assert.deepEqual(raced.json.unavailableTableIds, ['DJ2']);
+  assert.equal((await run(guest({ tableIds: [] }), c)).status, 422);
+  assert.equal((await run(guest({ tableIds: ['F1', 'NOPE'] }), c)).status, 422);
 });

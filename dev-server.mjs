@@ -32,7 +32,7 @@ createServer(async (req, res) => {
         body = raw ? JSON.parse(raw) : {};
       } catch {}
       const out = await routes[url.pathname]({ method: req.method, query: Object.fromEntries(url.searchParams), body });
-      if (req.method === 'POST') console.log(`${new Date().toLocaleTimeString()} booking attempt ${body.date} ${body.tableId} -> ${out.status} ${out.json.code || (out.json.ok ? 'CONFIRMED' : '')}`);
+      if (req.method === 'POST') console.log(`${new Date().toLocaleTimeString()} booking attempt ${body.date} ${[].concat(body.tableIds || body.tableId).join('+')} -> ${out.status} ${out.json.code || (out.json.ok ? 'CONFIRMED' : '')}`);
       res.writeHead(out.status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       return res.end(JSON.stringify(out.json));
     }

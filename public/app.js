@@ -10,7 +10,7 @@ const state = {
   data: null,
   date: null, // the night being booked, YYYY-MM-DD
   screen: 'select',
-  tableId: null,
+  tableIds: [], // one or more tables, booked together as one reservation
   form: { firstName: '', lastName: '', phone: '', partySize: 0, plannedBottles: 0, notes: '', website: '' },
   errors: {},
   notice: null, // { title, text }
@@ -23,8 +23,8 @@ const state = {
 // Survive a refresh, including one right after confirming.
 function save() {
   try {
-    const { date, screen, tableId, form, available, confirmation, requestId } = state;
-    sessionStorage.setItem(STORE, JSON.stringify({ date, screen, tableId, form, available, confirmation, requestId }));
+    const { date, screen, tableIds, form, available, confirmation, requestId } = state;
+    sessionStorage.setItem(STORE, JSON.stringify({ date, screen, tableIds, form, available, confirmation, requestId }));
   } catch {}
 }
 function restore() {
@@ -36,7 +36,11 @@ function restore() {
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const guestsText = (t) => (t.minimumCapacity > 1 ? `${t.minimumCapacity}–${t.maximumCapacity} guests` : `Up to ${t.maximumCapacity} guests`);
-const table = () => state.data.plan.tables.find((t) => t.localId === state.tableId) || null;
+// The selected tables, in map order.
+const selected = () => state.data.plan.tables.filter((t) => state.tableIds.includes(t.localId));
+const sum = (tables, field) => tables.reduce((n, t) => n + t[field], 0);
+const namesOf = (tables) => (tables.length === 1 ? tables[0].displayName : tables.map((t) => t.label).join(' + '));
+const capacityText = (tables) => (tables.length === 1 ? guestsText(tables[0]) : `Up to ${sum(tables, 'maximumCapacity')} guests`);
 const isGone = (t) => state.available !== null && !state.available.includes(t.localId);
 const newRequestId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
 
@@ -84,10 +88,11 @@ function mapSvg() {
       const cx = x + t.width / 2;
       const cy = y + t.height / 2;
       const gone = isGone(t);
-      const cls = `table${t.localId === state.tableId ? ' selected' : ''}${gone ? ' gone' : ''}`;
+      const on = state.tableIds.includes(t.localId);
+      const cls = `table${on ? ' selected' : ''}${gone ? ' gone' : ''}`;
       const a11y = gone
         ? 'aria-disabled="true"'
-        : `tabindex="0" role="button" aria-pressed="${t.localId === state.tableId}" aria-label="${esc(t.displayName)}, ${plural(t.bottleMinimum, 'bottle')} minimum"`;
+        : `tabindex="0" role="button" aria-pressed="${on}" aria-label="${esc(t.displayName)}, ${plural(t.bottleMinimum, 'bottle')} minimum"`;
       return `<g class="${cls}" data-table="${esc(t.localId)}" ${a11y}>
         <circle class="hit" cx="${cx}" cy="${cy}" r="${Math.max(t.width, t.height) / 2 + 0.4}"/>
         ${shapeSvg(t.shape, x, y, t.width, t.height)}
@@ -138,21 +143,22 @@ function legend() {
 
 function selectScreen() {
   const { venue } = state.data;
-  const t = table();
-  const sheet = t
+  const sel = selected();
+  const one = sel.length === 1 ? sel[0] : null;
+  const sheet = sel.length
     ? `<div class="sheet-row">
-         <div><p class="eyebrow">${esc(state.data.categories[t.category]?.label || '')}</p><p class="sheet-title">${esc(t.displayName)}</p></div>
-         <p class="sheet-facts"><b>${guestsText(t)}</b><br><b>${plural(t.bottleMinimum, 'bottle')} minimum</b><br>${esc(t.description)}</p>
+         <div><p class="eyebrow">${one ? esc(state.data.categories[one.category]?.label || '') : `${sel.length} tables`}</p><p class="sheet-title">${esc(namesOf(sel))}</p></div>
+         <p class="sheet-facts"><b>${capacityText(sel)}</b><br><b>${plural(sum(sel, 'bottleMinimum'), 'bottle')} minimum</b><br>${one ? 'Tap another table to add it' : 'Tap a table again to remove it'}</p>
        </div>
        <button class="btn" data-act="continue">Continue</button>`
-    : `<p class="sheet-hint">Tap a table to see its details</p>`;
+    : `<p class="sheet-hint">Tap a table to select it. Tap more than one to book them together.</p>`;
 
   return `<section class="screen">
     ${state.notice ? `<div class="notice" role="alert"><strong>${esc(state.notice.title)}</strong><span>${esc(state.notice.text)}</span></div>` : ''}
     <p class="eyebrow">Step 1 of 3</p>
     <h2>Choose your night</h2>
     ${datePicker()}
-    <h2>Select your table</h2>
+    <h2>Select your table(s)</h2>
     <p class="sub">${esc(venue.bookingInfo)}${venue.bottleMenu?.url ? ` View our <a class="menu-link" href="${esc(venue.bottleMenu.url)}" target="_blank" rel="noopener">${esc(venue.bottleMenu.label)}</a>.` : ''}</p>
     <div class="map-wrap">${capacityNote()}${mapSvg()}</div>
     <ul class="legend">${legend()}</ul>
@@ -165,13 +171,13 @@ function selectScreen() {
 // ---------- Screen 2: guest information ----------
 
 function tableCard(withPlanned) {
-  const t = table();
+  const sel = selected();
   const planned = state.form.plannedBottles;
   return `<div class="card">
-    <div class="card-head"><h3>${esc(t.displayName)}</h3><button class="link" data-act="change">Change</button></div>
-    <p class="fine" style="margin-top:6px">${guestsText(t)} · ${esc(t.description)}</p>
+    <div class="card-head"><h3>${esc(namesOf(sel))}</h3><button class="link" data-act="change">Change</button></div>
+    <p class="fine" style="margin-top:6px">${capacityText(sel)} · ${sel.length === 1 ? esc(sel[0].description) : `${sel.length} tables`}</p>
     <div class="pair">
-      <div class="required"><span class="k">Table minimum</span><span class="v">${plural(t.bottleMinimum, 'bottle')}</span></div>
+      <div class="required"><span class="k">${sel.length === 1 ? 'Table minimum' : 'Combined minimum'}</span><span class="v">${plural(sum(sel, 'bottleMinimum'), 'bottle')}</span></div>
       ${withPlanned ? `<div><span class="k">Planned bottle order</span><span class="v">${planned ? plural(planned, 'bottle') : 'Not specified'}</span></div>` : `<div><span class="k">Date</span><span class="v">${esc(state.data.event.dateLabel.split(',').slice(1).join(',').trim())}</span></div>`}
     </div>
   </div>`;
@@ -201,7 +207,7 @@ function stepper(name, label, emptyText, optional) {
 }
 
 function infoScreen() {
-  const t = table();
+  const sel = selected();
   return `<section class="screen">
     <p class="eyebrow">Step 2 of 3</p>
     <h2>Your details</h2>
@@ -215,7 +221,7 @@ function infoScreen() {
       ${field('phone', 'Mobile number', 'type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="(512) 555-0100" required')}
       ${stepper('partySize', 'Party size', 'How many guests?')}
       ${stepper('plannedBottles', 'Planned bottle order', 'Decide later', true)}
-      <p class="fine" style="margin:-6px 0 14px">This table's minimum is ${plural(t.bottleMinimum, 'bottle')}. Telling us what you expect to order helps us prepare and is not a commitment.</p>
+      <p class="fine" style="margin:-6px 0 14px">${sel.length === 1 ? "This table's minimum" : 'Your combined minimum'} is ${plural(sum(sel, 'bottleMinimum'), 'bottle')}. Telling us what you expect to order helps us prepare and is not a commitment.</p>
       <div class="field">
         <label for="notes">Notes or special requests <span class="opt">(optional)</span></label>
         <textarea id="notes" name="notes" maxlength="200" placeholder="Birthday, anniversary…">${esc(state.form.notes)}</textarea>
@@ -229,7 +235,8 @@ function infoScreen() {
 // Mirrors the server's rules so most mistakes are caught before a round trip.
 function validateForm() {
   const f = state.form;
-  const t = table();
+  const sel = selected();
+  const capacity = sum(sel, 'maximumCapacity');
   const e = {};
   const digits = f.phone.replace(/\D/g, '');
   if (!f.firstName.trim()) e.firstName = 'Please enter your first name.';
@@ -237,7 +244,7 @@ function validateForm() {
   if (!f.phone.trim()) e.phone = 'Please enter your phone number.';
   else if (f.phone.trim().startsWith('+') ? digits.length < 8 || digits.length > 15 : !/^1?[2-9]\d{9}$/.test(digits)) e.phone = 'Please enter a valid phone number.';
   if (!f.partySize) e.partySize = 'Please enter how many guests are coming.';
-  else if (f.partySize > t.maximumCapacity) e.partySize = `This table seats up to ${t.maximumCapacity}. Choose a larger table or text us for a bigger group.`;
+  else if (f.partySize > capacity) e.partySize = `${sel.length > 1 ? 'Your tables seat' : 'This table seats'} up to ${capacity}. Add another table or text us for a bigger group.`;
   state.errors = e;
   return Object.keys(e).length === 0;
 }
@@ -246,7 +253,7 @@ function validateForm() {
 
 function reviewScreen() {
   const f = state.form;
-  const t = table();
+  const sel = selected();
   return `<section class="screen">
     ${state.notice ? `<div class="notice" role="alert"><strong>${esc(state.notice.title)}</strong><span>${esc(state.notice.text)}</span></div>` : ''}
     <p class="eyebrow">Step 3 of 3</p>
@@ -261,7 +268,7 @@ function reviewScreen() {
         ${f.notes.trim() ? `<div><dt>Notes</dt><dd>${esc(f.notes)}</dd></div>` : ''}
       </dl>
     </div>
-    <p class="fine">By confirming you agree to the ${plural(t.bottleMinimum, 'bottle')} minimum for ${esc(t.displayName)}.</p>
+    <p class="fine">By confirming you agree to the ${plural(sum(sel, 'bottleMinimum'), 'bottle')} minimum for ${esc(namesOf(sel))}.</p>
     <div class="sheet"><div class="sheet-inner">
       <button class="btn" data-act="confirm" ${state.submitting ? 'disabled aria-busy="true"' : ''}>${state.submitting ? '<span class="spinner"></span>Reserving…' : state.notice ? 'Try again' : 'Confirm &amp; reserve'}</button>
     </div></div>
@@ -279,11 +286,11 @@ function successScreen() {
     <h2>You're all set${c.firstName ? `, ${esc(c.firstName)}` : ''}.</h2>
     <div class="card">
       <dl class="rows">
-        <div><dt>Table</dt><dd>${esc(c.tableName)}</dd></div>
+        <div><dt>${c.tableIds?.length > 1 ? 'Tables' : 'Table'}</dt><dd>${esc(c.tableName)}</dd></div>
         <div><dt>Date</dt><dd>${esc(c.dateLabel)}</dd></div>
         ${c.doors ? `<div><dt>Doors</dt><dd>${esc(c.doors)}</dd></div>` : ''}
         <div><dt>Party</dt><dd>Party of ${c.partySize}</dd></div>
-        <div><dt>Table minimum</dt><dd>${plural(c.bottleMinimum, 'bottle')}</dd></div>
+        <div><dt>${c.tableIds?.length > 1 ? 'Combined minimum' : 'Table minimum'}</dt><dd>${plural(c.bottleMinimum, 'bottle')}</dd></div>
         ${c.plannedBottles ? `<div><dt>Planned bottle order</dt><dd>${plural(c.plannedBottles, 'bottle')}</dd></div>` : ''}
         ${c.reference ? `<div><dt>Reference</dt><dd>${esc(c.reference)}</dd></div>` : ''}
       </dl>
@@ -311,7 +318,7 @@ async function confirm() {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         date: state.data.event.date,
-        tableId: state.tableId,
+        tableIds: state.tableIds,
         ...state.form,
         plannedBottles: state.form.plannedBottles || null,
         requestId: state.requestId,
@@ -330,12 +337,20 @@ async function confirm() {
 
   if (body?.code === 'TABLE_UNAVAILABLE') {
     // Back to the map with real availability. Everything typed is kept.
+    // Tables that are still free stay selected; only the taken ones are dropped.
+    const asked = selected();
     state.available = body.availableTableIds || [];
-    state.tableId = null;
+    const lost = asked.filter((t) => !state.available.includes(t.localId));
+    state.tableIds = state.tableIds.filter((id) => state.available.includes(id));
     state.requestId = null;
-    state.notice = state.available.length
-      ? { title: 'That table was just reserved.', text: 'Please choose another table.' }
-      : { title: 'That table was just reserved.', text: 'There are no other tables open that night. Choose another date, or text us and we will help.' };
+    const title =
+      asked.length === 1 ? 'That table was just reserved.' : `${lost.map((t) => t.label).join(' and ')} ${lost.length === 1 ? 'was' : 'were'} just reserved.`;
+    const kept = state.tableIds.length;
+    state.notice = !state.available.length
+      ? { title, text: 'There are no other tables open that night. Choose another date, or text us and we will help.' }
+      : kept
+        ? { title, text: `Your other ${kept === 1 ? 'table is' : 'tables are'} still selected. Choose a replacement, or continue without one.` }
+        : { title, text: 'Please choose another table.' };
     return go('select');
   }
 
@@ -373,8 +388,9 @@ function render() {
 function pickTable(id) {
   const t = state.data.plan.tables.find((x) => x.localId === id);
   if (!t || isGone(t)) return;
-  if (state.tableId !== id) state.requestId = null; // a new table is a new attempt
-  state.tableId = id;
+  // Tapping toggles: a second tap takes the table back out.
+  state.tableIds = state.tableIds.includes(id) ? state.tableIds.filter((x) => x !== id) : [...state.tableIds, id];
+  state.requestId = null; // a different selection is a new attempt
   state.notice = null;
   save();
   render();
@@ -401,7 +417,7 @@ async function pickDate(date) {
   state.available = null;
   state.requestId = null;
   state.notice = null;
-  if (!table()) state.tableId = null;
+  state.tableIds = selected().map((t) => t.localId);
   save();
   render();
   app.querySelector('.date.on')?.focus();
@@ -425,14 +441,14 @@ app.addEventListener('click', (e) => {
   if (step) {
     readForm();
     const name = step.dataset.step;
-    state.form[name] = Math.max(0, Math.min(name === 'partySize' ? 40 : 50, (state.form[name] || 0) + Number(step.dataset.by)));
+    state.form[name] = Math.max(0, Math.min(name === 'partySize' ? 200 : 50, (state.form[name] || 0) + Number(step.dataset.by)));
     delete state.errors[name];
     save();
     return render();
   }
 
   const act = e.target.closest('[data-act]')?.dataset.act;
-  if (act === 'continue' && table()) { state.notice = null; go('info'); }
+  if (act === 'continue' && selected().length) { state.notice = null; go('info'); }
   if (act === 'change') { readForm(); state.notice = null; go('select'); }
   if (act === 'edit') { state.notice = null; go('info'); }
   if (act === 'confirm') confirm();
@@ -487,7 +503,8 @@ async function start() {
     return;
   }
   if (!state.confirmation && state.screen === 'success') state.screen = 'select';
-  if (state.screen !== 'success' && !table()) { state.tableId = null; state.screen = 'select'; }
+  state.tableIds = Array.isArray(state.tableIds) ? selected().map((t) => t.localId) : [];
+  if (state.screen !== 'success' && !state.tableIds.length) state.screen = 'select';
   render();
 }
 

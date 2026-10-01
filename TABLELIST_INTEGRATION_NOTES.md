@@ -138,7 +138,7 @@ list call above.
 | name | string or null | no | "First Last", plus planned bottles/notes (see below) |
 | phone | string or null | no | E.164, e.g. `+15125551234` |
 | guestsExpected | number or null | no | party size (sent, but ignored by Tablelist: see below) |
-| tables | array of `{ id, name }`, both required | no | the one selected table |
+| tables | array of `{ id, name }`, both required | no | every table the guest selected (one reservation, several tables) |
 | email | string or null | no | not sent |
 | administrativeArea | string or null | no | not sent |
 | assignedTo | string or null | no | not sent |
@@ -286,6 +286,15 @@ Not done, because each needs a write to the live account:
 - whether a create on a taken table is rejected
 - what happens when a table ID from the other set is used
 - cancel via `PUT ... {"status":"CANCELLED"}`
+
+**[verified 2026-10-01] Conflict path on the live account.** With F5+DJ4 and
+F2 reserved on Oct 9, booking DJ4 through the site returned "table
+unavailable" with F5, F2 and DJ4 marked taken, and booking F1+F2 named F2 and
+kept F1. No reservation was created in either case.
+
+Still not exercised live: a multi-table create, the cancel call, and the
+race path. Staff-entered reservations with two tables exist in the account, so
+the shape is known to be valid.
 
 Suggested one-time check before sending the link to guests: book one table
 through the site for a far-future test date, confirm it appears correctly in
