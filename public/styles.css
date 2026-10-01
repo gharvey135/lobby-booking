@@ -84,6 +84,7 @@ h2 { margin: 6px 0 4px; font: 600 28px/1.1 var(--serif); letter-spacing: 0.02em;
   background: linear-gradient(180deg, var(--panel-2), var(--panel));
   padding: 8px;
 }
+.map-note { margin: 4px 6px 0; font-size: 11px; letter-spacing: 0.04em; color: var(--muted); }
 .map { display: block; width: 100%; height: auto; touch-action: manipulation; }
 .fixture { fill: none; stroke: #3a3434; stroke-width: 0.3; stroke-dasharray: 1 0.8; }
 .fixture-label { fill: #6f6760; font: 500 2.3px var(--sans); letter-spacing: 0.25em; text-transform: uppercase; text-anchor: middle; dominant-baseline: central; }

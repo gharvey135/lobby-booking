@@ -208,7 +208,7 @@ planned bottles are then not saved anywhere.
 These were chosen to get a working page and are all in `config/venue.js`:
 
 - **Venue copy** (dress code, policies, booking blurb, contact line) and the
-  **10 PM doors time** are placeholder wording for you to replace.
+  **10 PM doors time** are yours to edit at the top of `config/venue.js`.
 - **Open nights** are Thursday, Friday and Saturday, bookable up to 8 weeks
   ahead, including tonight. That is taken from the nights your Tablelist
   history has reservations on.

@@ -6,12 +6,12 @@ export const venue = {
   city: 'Austin, Texas',
   timezone: 'America/Chicago',
   // Shown on the info and success screens. Leave '' to hide.
-  contactLine: 'Questions? Reply to the text you received from us.',
-  dressCode: 'Upscale nightlife attire. No athletic wear, shorts or flip-flops.',
+  contactLine: 'Questions? Text 410-599-6168 to connect with our Manager.',
+  dressCode: 'Upscale attire. No athletic wear, shorts, cut-offs, sandals or flip-flops.',
   policies: [
     '21+ with valid government-issued ID.',
     'Bottle minimums apply per table and are due at the venue.',
-    'Please arrive on time. Tables may be released if your party is late.',
+    'Please arrive before 12AM. Tables may be released if your party arrives after 1AM.',
     'Management reserves the right to refuse entry.',
   ],
   bookingInfo: 'Choose your table, tell us who is coming, and you are booked. No payment is taken online.',

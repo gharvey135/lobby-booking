@@ -84,7 +84,6 @@ function mapSvg() {
       const cx = x + t.width / 2;
       const cy = y + t.height / 2;
       const gone = isGone(t);
-      const roomy = t.shape === 'rect'; // only square tables have room for the minimum
       const cls = `table${t.localId === state.tableId ? ' selected' : ''}${gone ? ' gone' : ''}`;
       const a11y = gone
         ? 'aria-disabled="true"'
@@ -92,12 +91,17 @@ function mapSvg() {
       return `<g class="${cls}" data-table="${esc(t.localId)}" ${a11y}>
         <circle class="hit" cx="${cx}" cy="${cy}" r="${Math.max(t.width, t.height) / 2 + 0.4}"/>
         ${shapeSvg(t.shape, x, y, t.width, t.height)}
-        <text x="${cx}" y="${roomy ? cy - 1.2 : cy}">${esc(t.label)}</text>
-        ${roomy ? `<text class="min" x="${cx}" y="${cy + 2.8}">${t.bottleMinimum} BTL</text>` : ''}</g>`;
+        <text x="${cx}" y="${cy}">${esc(t.label)}</text></g>`;
     })
     .join('');
 
   return `<svg class="map" viewBox="0 0 ${plan.width} ${plan.height}" role="group" aria-label="Table map">${fixtures}${tables}</svg>`;
+}
+
+// Minimums are stated in the boxes under the map; capacity is stated once here.
+function capacityNote() {
+  const sizes = [...new Set(state.data.plan.tables.map((t) => t.maximumCapacity))];
+  return sizes.length === 1 ? `<p class="map-note">* Table capacity = ${sizes[0]} people</p>` : '';
 }
 
 function datePicker() {
@@ -139,7 +143,7 @@ function selectScreen() {
     ${datePicker()}
     <h2>Select your table</h2>
     <p class="sub">${esc(venue.bookingInfo)}</p>
-    <div class="map-wrap">${mapSvg()}</div>
+    <div class="map-wrap">${capacityNote()}${mapSvg()}</div>
     <ul class="legend">${legend()}</ul>
     <details class="info"><summary>Dress code</summary><div>${esc(venue.dressCode)}</div></details>
     <details class="info"><summary>Good to know</summary><div><ul>${venue.policies.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>${venue.contactLine ? `<p>${esc(venue.contactLine)}</p>` : ''}</div></details>
@@ -157,7 +161,7 @@ function tableCard(withPlanned) {
     <p class="fine" style="margin-top:6px">${guestsText(t)} · ${esc(t.description)}</p>
     <div class="pair">
       <div class="required"><span class="k">Table minimum</span><span class="v">${plural(t.bottleMinimum, 'bottle')}</span></div>
-      ${withPlanned ? `<div><span class="k">Planned order</span><span class="v">${planned ? plural(planned, 'bottle') : 'Not specified'}</span></div>` : `<div><span class="k">Date</span><span class="v">${esc(state.data.event.dateLabel.split(',').slice(1).join(',').trim())}</span></div>`}
+      ${withPlanned ? `<div><span class="k">Planned bottle order</span><span class="v">${planned ? plural(planned, 'bottle') : 'Not specified'}</span></div>` : `<div><span class="k">Date</span><span class="v">${esc(state.data.event.dateLabel.split(',').slice(1).join(',').trim())}</span></div>`}
     </div>
   </div>`;
 }
@@ -199,7 +203,7 @@ function infoScreen() {
       </div>
       ${field('phone', 'Mobile number', 'type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="(512) 555-0100" required')}
       ${stepper('partySize', 'Party size', 'How many guests?')}
-      ${stepper('plannedBottles', 'Planned order', 'Decide later', true)}
+      ${stepper('plannedBottles', 'Planned bottle order', 'Decide later', true)}
       <p class="fine" style="margin:-6px 0 14px">This table's minimum is ${plural(t.bottleMinimum, 'bottle')}. Telling us what you expect to order helps us prepare and is not a commitment.</p>
       <div class="field">
         <label for="notes">Notes or special requests <span class="opt">(optional)</span></label>
@@ -269,7 +273,7 @@ function successScreen() {
         ${c.doors ? `<div><dt>Doors</dt><dd>${esc(c.doors)}</dd></div>` : ''}
         <div><dt>Party</dt><dd>Party of ${c.partySize}</dd></div>
         <div><dt>Table minimum</dt><dd>${plural(c.bottleMinimum, 'bottle')}</dd></div>
-        ${c.plannedBottles ? `<div><dt>Planned order</dt><dd>${plural(c.plannedBottles, 'bottle')}</dd></div>` : ''}
+        ${c.plannedBottles ? `<div><dt>Planned bottle order</dt><dd>${plural(c.plannedBottles, 'bottle')}</dd></div>` : ''}
         ${c.reference ? `<div><dt>Reference</dt><dd>${esc(c.reference)}</dd></div>` : ''}
       </dl>
     </div>
