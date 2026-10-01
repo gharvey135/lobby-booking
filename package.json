@@ -1,0 +1,13 @@
+{
+  "name": "lobby-booking",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mobile web table booking for The Lobby Social, backed by Tablelist",
+  "scripts": {
+    "dev": "node dev-server.mjs",
+    "dev:mock": "TABLELIST_MODE=mock node dev-server.mjs",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" }
+}
