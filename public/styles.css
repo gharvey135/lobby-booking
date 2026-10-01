@@ -70,6 +70,15 @@ h2 { margin: 6px 0 4px; font: 600 28px/1.1 var(--serif); letter-spacing: 0.02em;
 .notice span { font-size: 13px; color: var(--cream); }
 
 /* Date picker */
+.dates-row { position: relative; }
+.dates-arrow {
+  position: absolute; top: 2px; bottom: 2px; z-index: 1; width: 44px; padding: 0; border: 0;
+  color: var(--cream); font: 400 30px/1 var(--sans); cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.dates-arrow[hidden] { display: none; }
+.dates-arrow.prev { left: -16px; background: linear-gradient(90deg, var(--ink) 55%, transparent); text-align: left; padding-left: 12px; }
+.dates-arrow.next { right: -16px; background: linear-gradient(270deg, var(--ink) 55%, transparent); text-align: right; padding-right: 12px; }
+.dates-arrow:focus-visible { outline: 2px solid var(--cream); outline-offset: -2px; }
 .dates { display: flex; gap: 8px; margin: 10px -16px 18px; padding: 2px 16px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; }
 .dates::-webkit-scrollbar { display: none; }
 .date {

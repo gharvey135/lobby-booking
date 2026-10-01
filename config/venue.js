@@ -2,7 +2,7 @@
 // Nothing else in the app hard-codes a table, a minimum or a date.
 
 export const venue = {
-  name: 'The Lobby Social',
+  name: 'The Lobby Social Bar',
   city: 'Austin, Texas',
   timezone: 'America/Chicago',
   // Shown on the info and success screens. Leave '' to hide.

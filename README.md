@@ -1,4 +1,4 @@
-# The Lobby Social — table booking page
+# The Lobby Social Bar — table booking page
 
 A mobile web page a guest opens from a text message:
 

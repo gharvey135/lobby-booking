@@ -105,12 +105,23 @@ function capacityNote() {
 }
 
 function datePicker() {
-  return `<div class="dates" role="radiogroup" aria-label="Choose your date">${state.data.dates
+  return `<div class="dates-row">
+    <button type="button" class="dates-arrow prev" data-scroll="-1" aria-label="Earlier dates" hidden>‹</button>
+    <button type="button" class="dates-arrow next" data-scroll="1" aria-label="More dates" hidden>›</button>
+    <div class="dates" role="radiogroup" aria-label="Choose your date">${state.data.dates
     .map((d) => {
       const on = d.date === state.data.event.date;
       return `<button type="button" class="date${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-date="${d.date}"><span>${esc(d.weekday)}</span><b>${esc(d.day)}</b>${d.title ? `<i>${esc(d.title)}</i>` : ''}</button>`;
     })
-    .join('')}</div>`;
+    .join('')}</div></div>`;
+}
+
+// Show each arrow only when there are more dates in that direction.
+function syncDateArrows() {
+  const strip = app.querySelector('.dates');
+  if (!strip) return;
+  app.querySelector('.dates-arrow.prev').hidden = strip.scrollLeft < 8;
+  app.querySelector('.dates-arrow.next').hidden = strip.scrollLeft + strip.clientWidth > strip.scrollWidth - 8;
 }
 
 function legend() {
@@ -355,6 +366,8 @@ function render() {
   const dates = app.querySelector('.dates');
   if (dates && datesScroll !== undefined) dates.scrollLeft = datesScroll;
   else app.querySelector('.date.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  dates?.addEventListener('scroll', syncDateArrows, { passive: true });
+  syncDateArrows();
 }
 
 function pickTable(id) {
@@ -395,6 +408,13 @@ async function pickDate(date) {
 }
 
 app.addEventListener('click', (e) => {
+  const arrow = e.target.closest('[data-scroll]');
+  if (arrow) {
+    const strip = app.querySelector('.dates');
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return strip.scrollBy({ left: Number(arrow.dataset.scroll) * strip.clientWidth * 0.7, behavior: reduce ? 'auto' : 'smooth' });
+  }
+
   const dateEl = e.target.closest('[data-date]');
   if (dateEl) return pickDate(dateEl.dataset.date);
 
