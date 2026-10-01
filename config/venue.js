@@ -15,6 +15,9 @@ export const venue = {
     'Management reserves the right to refuse entry.',
   ],
   bookingInfo: 'Choose your table, tell us who is coming, and you are booked. No payment is taken online.',
+  // Linked after the line above as "View our Bottle Menu." The page is
+  // public/menu.html, which shows menu-1.jpg and menu-2.jpg. Set url to '' to hide.
+  bottleMenu: { label: 'Bottle Menu', url: '/menu.html' },
 };
 
 // Categories only carry display copy. The bottle minimum lives on each table,

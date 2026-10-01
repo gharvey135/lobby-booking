@@ -55,6 +55,9 @@ h2 { margin: 6px 0 4px; font: 600 28px/1.1 var(--serif); letter-spacing: 0.02em;
 .sheet.enter { animation: sheet 0.25s ease; }
 @media (prefers-reduced-motion: reduce) { .screen, .sheet { animation: none !important; transition: none !important; } }
 
+/* The -6px margins widen the tap area without moving the text. */
+.menu-link { color: var(--gold); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 6px 0; margin: -6px 0; }
+
 /* Notices */
 .notice {
   margin: 0 0 14px;

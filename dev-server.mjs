@@ -19,7 +19,7 @@ const routes = {
   '/api/event': (await import('./api/event.js')).handle,
   '/api/reservations': (await import('./api/reservations.js')).handle,
 };
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
 
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');

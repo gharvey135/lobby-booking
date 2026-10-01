@@ -100,6 +100,13 @@ T('DJ1', [...], 'dj', 'rect', 86.6, 51.2, 11.4, { bottleMinimum: 5, maximumCapac
 To take a table off the map add `{ active: false }`. The dance floor, DJ booth
 and front door are in `fixtures` and cannot be booked.
 
+## Changing the bottle menu
+
+The "Bottle Menu" link on the first screen opens a menu page
+(`public/menu.html`) showing two images, `public/menu-1.jpg` and
+`public/menu-2.jpg`. To update the menu, export each page of the new menu as
+a JPEG about 820 pixels wide and save them over those two files.
+
 ## Changing which nights can be booked
 
 In the same file, under `schedule`:

@@ -142,7 +142,7 @@ function selectScreen() {
     <h2>Choose your night</h2>
     ${datePicker()}
     <h2>Select your table</h2>
-    <p class="sub">${esc(venue.bookingInfo)}</p>
+    <p class="sub">${esc(venue.bookingInfo)}${venue.bottleMenu?.url ? ` View our <a class="menu-link" href="${esc(venue.bottleMenu.url)}" target="_blank" rel="noopener">${esc(venue.bottleMenu.label)}</a>.` : ''}</p>
     <div class="map-wrap">${capacityNote()}${mapSvg()}</div>
     <ul class="legend">${legend()}</ul>
     <details class="info"><summary>Dress code</summary><div>${esc(venue.dressCode)}</div></details>
