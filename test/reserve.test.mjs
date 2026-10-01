@@ -64,7 +64,8 @@ test('1. normal booking: creates one Tablelist reservation with the verified bod
   assert.deepEqual(sent.tables, [{ id: F1, name: 'F1' }]);
   assert.equal(sent.phone, '+15125550142');
   assert.equal(sent.guestsExpected, 6);
-  assert.equal(sent.name, 'Georgia Smith (plans 4 btl; Birthday celebration)');
+  assert.match(sent.name, /^Georgia Smith \(party of 6; plans 4 btl; ref [A-Z0-9]{6}; Birthday celebration\)$/);
+  assert.equal(r.json.reservation.reference, sent.name.match(/ref (\w{6})/)[1], 'guest and staff see the same reference');
 });
 
 test('request body contains only documented Tablelist fields', () => {
@@ -72,7 +73,7 @@ test('request body contains only documented Tablelist fields', () => {
   const body = buildTablelistBody(event, event.tables[0], { firstName: 'A', lastName: 'B', phone: '+15125550142', partySize: 2, notes: '', plannedBottles: null });
   const documented = ['date', 'type', 'name', 'firstName', 'lastName', 'email', 'phone', 'administrativeArea', 'assignedTo', 'tables', 'guestsExpected'];
   for (const k of Object.keys(body)) assert.ok(documented.includes(k), `${k} is not a documented field`);
-  assert.equal(body.name, 'A B');
+  assert.equal(body.name, 'A B (party of 2)');
 });
 
 test('2. table already taken: no create, conflict lists the real alternatives, then rebook succeeds', async () => {

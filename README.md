@@ -198,7 +198,11 @@ If step 3 looks wrong, do not go live; the details are in
 Tablelist has nowhere to store these, so they are added to the reservation
 name, where staff will see them:
 
-`Georgia Smith (plans 4 btl; Birthday celebration)`
+`Georgia Smith (party of 10; plans 4 btl; ref K7M2QD; Birthday celebration)`
+
+Party size is there too because Tablelist's API accepts a guest count but
+does not save it. The `ref` code is the same reference the guest sees on
+their confirmation screen.
 
 Set `TABLELIST_NOTES_IN_NAME=0` to send the plain name instead; notes and
 planned bottles are then not saved anywhere.
