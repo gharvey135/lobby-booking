@@ -36,6 +36,7 @@ Staff do not re-type anything. Tablelist stays the only record of reservations.
 | `lib/reserve.js` | The booking rules: check, create, re-check. |
 | `lib/tablelist.js` | The real Tablelist connection. The only file that touches the API key. |
 | `lib/mock.js` | A pretend Tablelist for testing. |
+| `src/worker.js`, `wrangler.jsonc` | The Cloudflare entry point and settings. |
 | `test/` | Automated tests of the booking rules. |
 | `TABLELIST_INTEGRATION_NOTES.md` | What was verified about Tablelist's API and what was not. |
 
@@ -141,33 +142,39 @@ still change it.
 ## Connecting Tablelist for real
 
 1. Read "Before going live" below and do the test booking.
-2. Set `TABLELIST_MODE=live` and the key (locally in `.env.local`, in
-   production in Vercel's settings).
+2. Set `TABLELIST_MODE=live` and the key (locally in `.env.local`; on the
+   live site they are already set, see below).
 
 Never put the key in any file other than `.env.local`. It is never sent to the
 guest's phone.
 
-## Deploying (Vercel)
+## The live site (Cloudflare)
 
-One time:
+The site runs on Cloudflare as a Worker named `lobby-booking`, separate from
+the other Lobby workers:
+
+**https://lobby-booking.plain-wood-cd17.workers.dev/book**
+
+To send a guest straight to a night, add the date:
+`.../book?date=2026-10-09`.
+
+After any change (tables, minimums, nights, wording, menu images), publish it:
 
 ```
 cd ~/lobby-booking
-vercel login
-vercel link
-vercel env add TABLELIST_MODE production        # type: live   (or mock to trial the site first)
-vercel env add TABLELIST_API_KEY production     # paste the key
-vercel env add TABLELIST_VENUE_ID production    # 397b6b81c74e83d2
-vercel --prod
+npm test
+npm run deploy
 ```
 
-Vercel prints the site address. The booking link is that address plus
-`/book`. After any change to `config/venue.js`, run
-`vercel --prod` again.
+Settings live in `wrangler.jsonc`. The Tablelist key is stored as a Cloudflare
+secret and is not in any file here; to replace it run
+`npx wrangler secret put TABLELIST_API_KEY` and paste the new key.
 
-If you would rather deploy from GitHub: push this folder to a private
-repository, import it at vercel.com/new, and add the same three settings under
-Project → Settings → Environment Variables. No build settings are needed.
+To pause real bookings, change `TABLELIST_MODE` to `"mock"` in
+`wrangler.jsonc` and run `npm run deploy`. The page then shows a yellow
+"Test mode" banner and books nothing. Change it back to `"live"` to resume.
+
+To see what guests attempted and what came back: `npx wrangler tail`.
 
 ## Before going live
 

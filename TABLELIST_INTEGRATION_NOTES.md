@@ -304,8 +304,11 @@ Tablelist, then cancel it there.
 
 - **No database.** Tablelist is the only record of reservations. Tables are
   static config.
-- **Static page + two serverless functions on Vercel**, no framework, no
-  dependencies. `GET /api/event` serves the bookable nights and the catalog; `POST /api/reservations`
+- **Static page + two serverless routes on Cloudflare Workers**, no
+  framework. Cloudflare was chosen over Vercel because Vercel's free plan is
+  non-commercial only and the venue's other tools already run on Cloudflare.
+  Deployed 2026-10-01 in live mode; on the deployed site a booking of DJ4 on
+  Oct 9 (already reserved) returned "table unavailable" and created nothing. `GET /api/event` serves the bookable nights and the catalog; `POST /api/reservations`
   does the booking.
 - **Check, create, re-check** instead of trusting Tablelist to reject, for the
   reasons under Availability.
