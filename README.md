@@ -240,3 +240,12 @@ These were chosen to get a working page and are all in `config/venue.js`:
 - US phone numbers, or international with a leading `+`. Email is not asked for.
 - The page is not password protected. Anyone with the link can book. A hidden
   field blocks simple bots; there is no other rate limiting.
+
+## Waitlist (for sold-out nights)
+
+- Guest link to share: `/waitlist`. Collects first and last name, phone, party size and a bottle commitment of 1, 2, 3 or 4+.
+- Staff list: `/waitlist-staff`. It is ordered longest-waiting first, refreshes every 30 seconds, and has tap-to-call and Remove.
+- The staff passcode is the `WAITLIST_STAFF_KEY` secret, with a local copy in `.waitlist-staff-key`, which is gitignored. A link ending in `#key=PASSCODE` signs a phone in, and the passcode is remembered on that device.
+- Storage is the D1 database `lobby-waitlist`, with the schema in `migrations/`. Remove marks a row `removed` and never deletes it.
+- The same phone number signing up twice keeps its original place.
+- To change the passcode, run `npx wrangler secret put WAITLIST_STAFF_KEY`.

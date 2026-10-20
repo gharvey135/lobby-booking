@@ -1,0 +1,32 @@
+/* Waitlist pages only; everything else comes from styles.css. */
+main.wl { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
+fieldset.field legend { padding: 0; margin-bottom: 6px; font: 500 10px/1 var(--sans); letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.field label.choice { display: block; margin: 0; font: inherit; letter-spacing: normal; text-transform: none; color: inherit; }
+.choice { position: relative; }
+.choice input { position: absolute; inset: 0; opacity: 0; min-height: 0; margin: 0; cursor: pointer; }
+.choice span {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 56px; padding: 6px 10px; gap: 10px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel); text-align: center; font: 600 15px/1.15 var(--sans); color: var(--cream);
+}
+.choice span::before { content: ''; flex: none; width: 18px; height: 18px; border: 1px solid var(--muted); border-radius: 4px; }
+.choice input:checked + span { border-color: var(--gold); background: rgba(201, 165, 106, 0.12); }
+.choice input:checked + span::before { content: '✓'; border-color: var(--gold); background: var(--gold); color: var(--ink); font-size: 13px; line-height: 18px; text-align: center; }
+.choice input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 2px; }
+.invalid .choice span { border-color: var(--red); }
+.notice { margin: 0 0 14px; padding: 12px 14px; border-radius: 10px; background: rgba(196, 30, 58, 0.16); border: 1px solid rgba(196, 30, 58, 0.5); font-size: 13px; }
+
+/* Staff list */
+.toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; color: var(--muted); font-size: 12px; }
+.entry { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: start; }
+.pos { font: 600 26px/1 var(--serif); color: var(--gold); }
+.who { font: 600 20px/1.1 var(--serif); margin: 0 0 4px; overflow-wrap: anywhere; }
+.meta { margin: 0; font-size: 13px; color: #cfc6bb; }
+.meta a { color: var(--gold); }
+.since { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tag { padding: 4px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; }
+.rm { background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font: 500 11px var(--sans); letter-spacing: 0.1em; text-transform: uppercase; padding: 8px 10px; cursor: pointer; }
+.empty-list { text-align: center; color: var(--muted); padding: 40px 0; }

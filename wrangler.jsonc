@@ -17,6 +17,12 @@
     "TABLELIST_VENUE_ID": "397b6b81c74e83d2",
     "TABLELIST_NOTES_IN_NAME": "1"
   },
+  // Waitlist storage. Schema in migrations/; apply with
+  // `npx wrangler d1 migrations apply lobby-waitlist --remote`.
+  "d1_databases": [
+    { "binding": "WAITLIST_DB", "database_name": "lobby-waitlist", "database_id": "422f9d89-5fc9-47b2-be07-d08416471a99", "migrations_dir": "migrations" }
+  ],
+  // WAITLIST_STAFF_KEY is a secret: the passcode for /waitlist-staff.
   // TABLELIST_API_KEY is a secret: set with `npx wrangler secret put TABLELIST_API_KEY`.
   "observability": { "enabled": true }
 }

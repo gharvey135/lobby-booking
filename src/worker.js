@@ -3,6 +3,8 @@
 // the same code the local dev server and the tests run.
 import { handle as handleEvent } from '../api/event.js';
 import { handle as handleReservation } from '../api/reservations.js';
+import { handle as handleWaitlist } from '../api/waitlist.js';
+import { d1Store } from '../lib/waitlist.js';
 
 const routes = { '/api/event': handleEvent, '/api/reservations': handleReservation };
 const SETTINGS = ['TABLELIST_MODE', 'TABLELIST_API_KEY', 'TABLELIST_VENUE_ID', 'TABLELIST_NOTES_IN_NAME'];
@@ -13,6 +15,7 @@ export default {
     for (const key of SETTINGS) if (typeof env[key] === 'string') process.env[key] = env[key];
 
     const url = new URL(request.url);
+    if (url.pathname === '/api/waitlist' || url.pathname === '/api/waitlist/remove') return waitlist(request, env, url);
     const route = routes[url.pathname];
     if (!route) {
       // /book (and anything else that reaches here) is the booking page.
@@ -32,3 +35,28 @@ export default {
     return Response.json(out.json, { status: out.status, headers: { 'cache-control': 'no-store' } });
   },
 };
+
+async function waitlist(request, env, url) {
+  let body = {};
+  if (request.method === 'POST') {
+    try {
+      body = await request.json();
+    } catch {}
+  }
+  let out;
+  try {
+    out = await handleWaitlist({
+      method: request.method,
+      path: url.pathname,
+      body,
+      staffKey: env.WAITLIST_STAFF_KEY,
+      providedKey: request.headers.get('x-staff-key'),
+      store: d1Store(env.WAITLIST_DB),
+    });
+  } catch (err) {
+    console.error(`[waitlist] unexpected: ${err?.name} ${err?.message}`);
+    out = { status: 500, json: { ok: false, code: 'SERVER', message: 'Something went wrong on our end. Please try again.' } };
+  }
+  if (request.method === 'POST') console.log(`waitlist ${url.pathname} -> ${out.status}`);
+  return Response.json(out.json, { status: out.status, headers: { 'cache-control': 'no-store' } });
+}

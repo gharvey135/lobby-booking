@@ -19,11 +19,25 @@ const routes = {
   '/api/event': (await import('./api/event.js')).handle,
   '/api/reservations': (await import('./api/reservations.js')).handle,
 };
+const { handle: handleWaitlist } = await import('./api/waitlist.js');
+const waitlistStore = (await import('./lib/waitlist.js')).memoryStore();
+const STAFF_KEY = process.env.WAITLIST_STAFF_KEY || 'dev';
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
 
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
+    if (url.pathname === '/api/waitlist' || url.pathname === '/api/waitlist/remove') {
+      let raw = '';
+      for await (const chunk of req) raw += chunk;
+      let body = {};
+      try {
+        body = raw ? JSON.parse(raw) : {};
+      } catch {}
+      const out = await handleWaitlist({ method: req.method, path: url.pathname, body, staffKey: STAFF_KEY, providedKey: req.headers['x-staff-key'], store: waitlistStore });
+      res.writeHead(out.status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      return res.end(JSON.stringify(out.json));
+    }
     if (routes[url.pathname]) {
       let raw = '';
       for await (const chunk of req) raw += chunk;
@@ -36,7 +50,8 @@ createServer(async (req, res) => {
       res.writeHead(out.status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       return res.end(JSON.stringify(out.json));
     }
-    const path = url.pathname === '/' || url.pathname === '/book' ? '/index.html' : url.pathname;
+    let path = url.pathname === '/' || url.pathname === '/book' ? '/index.html' : url.pathname;
+    if (!extname(path)) path += '.html'; // /waitlist -> waitlist.html, as Cloudflare does
     const file = join(root, 'public', normalize(path).replace(/^(\.\.[/\\])+/, ''));
     const data = await readFile(file);
     res.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream' });

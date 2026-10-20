@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0a0a">
+  <meta name="robots" content="noindex">
+  <title>Table Waitlist · The Lobby Social Bar</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Montserrat:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/waitlist.css">
+</head>
+<body>
+  <header class="brand">
+    <p class="brand-kicker">Austin, Texas</p>
+    <h1 class="brand-name">The Lobby <em>Social Bar</em></h1>
+    <p class="brand-event">Table Waitlist</p>
+  </header>
+
+  <main class="wl" id="app" aria-live="polite">
+    <h2>Join the waitlist</h2>
+    <p class="sub">Tables are sold out right now. Leave your details and we'll reach out if one opens up.</p>
+    <form id="form" novalidate>
+      <p id="notice" class="notice" hidden></p>
+      <div class="row2">
+        <div class="field" data-f="firstName"><label for="firstName">First name</label>
+          <input id="firstName" name="firstName" autocomplete="given-name" maxlength="40" required></div>
+        <div class="field" data-f="lastName"><label for="lastName">Last name</label>
+          <input id="lastName" name="lastName" autocomplete="family-name" maxlength="40" required></div>
+      </div>
+      <div class="field" data-f="phone"><label for="phone">Phone number</label>
+        <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" required></div>
+      <div class="field" data-f="partySize"><label for="partySize">Party size</label>
+        <input id="partySize" name="partySize" type="number" inputmode="numeric" min="1" max="100" placeholder="How many in your group?" required></div>
+      <fieldset class="field" data-f="bottles">
+        <legend>Bottle commitment</legend>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="bottles" value="1"><span>1 Bottle</span></label>
+          <label class="choice"><input type="radio" name="bottles" value="2"><span>2 Bottles</span></label>
+          <label class="choice"><input type="radio" name="bottles" value="3"><span>3 Bottles</span></label>
+          <label class="choice"><input type="radio" name="bottles" value="4+"><span>4+ Bottles</span></label>
+        </div>
+      </fieldset>
+      <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button class="btn" type="submit" id="submit">Join waitlist</button>
+      <p class="fine">Joining the waitlist does not reserve a table. We'll reach out in the order people signed up.</p>
+    </form>
+  </main>
+
+  <noscript><p class="loading-line">Please enable JavaScript to join the waitlist.</p></noscript>
+  <script src="/waitlist.js" type="module"></script>
+</body>
+</html>
