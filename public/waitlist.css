@@ -67,3 +67,7 @@ fieldset.field legend { padding: 0; margin-bottom: 6px; font: 500 10px/1 var(--s
 .undo { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 448px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--cream); color: var(--ink); font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
 .undo[hidden] { display: none; }
 .undo button { border: 0; background: none; color: var(--red); font: 600 13px var(--sans); letter-spacing: 0.12em; text-transform: uppercase; padding: 8px; cursor: pointer; }
+.timer { display: block; min-width: 72px; padding: 6px 8px; border-radius: 8px; background: rgba(201, 165, 106, 0.14); border: 1px solid rgba(201, 165, 106, 0.5); color: var(--gold); font: 600 13px/1.2 var(--sans); text-align: center; white-space: nowrap; }
+.tag-night { border-color: rgba(201, 165, 106, 0.5); color: var(--gold); }
+.rm.danger { border-color: rgba(196, 30, 58, 0.6); color: #ff8096; }
+.rm[disabled] { opacity: 0.4; cursor: default; }

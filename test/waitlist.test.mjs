@@ -11,7 +11,7 @@ const FRI = '2026-10-23';
 const SAT = '2026-10-24';
 const guest = (over = {}) => ({ night: FRI, firstName: 'Ana', lastName: 'Diaz', phone: '(512) 555-0142', partySize: '6', bottles: '2', ...over });
 const call = (store, args) => handle({ staffKey: KEY, store, path: '/api/waitlist', now: NOW, ...args });
-const staffList = (store, night) => call(store, { method: 'GET', providedKey: KEY, query: night ? { night } : {} });
+const staffList = (store) => call(store, { method: 'GET', providedKey: KEY });
 
 test('a night lasts until 3am the next morning in Austin', () => {
   // Saturday 1:30am CDT is still Friday night; 3:30am is Saturday.
@@ -29,46 +29,41 @@ test('guests see the nights they can pick', async () => {
   assert.equal(out.json.nights[1].label, 'Fri, Oct 23');
 });
 
-test('staff list is per night, oldest first', async () => {
+test('staff list is one list of every night, oldest sign-up first, with the chosen date', async () => {
   const store = memoryStore();
   const t = (m) => new Date(NOW.getTime() + m * 60000);
   await call(store, { method: 'POST', body: guest({ firstName: 'Late', phone: '5125550003' }), now: t(30) });
   await call(store, { method: 'POST', body: guest({ firstName: 'First', phone: '5125550001' }), now: t(5) });
-  await call(store, { method: 'POST', body: guest({ firstName: 'Mid', phone: '5125550002', bottles: '4+' }), now: t(10) });
-  await call(store, { method: 'POST', body: guest({ firstName: 'Sat', phone: '5125550004', night: SAT }), now: t(1) });
+  await call(store, { method: 'POST', body: guest({ firstName: 'Mid', phone: '5125550002', bottles: '4+', night: SAT }), now: t(10) });
 
-  const fri = await staffList(store, FRI);
-  assert.deepEqual(fri.json.entries.map((e) => e.firstName), ['First', 'Mid', 'Late']);
-  assert.equal(fri.json.entries[1].bottles, '4+');
-  assert.equal(fri.json.nights.find((n) => n.date === FRI).waiting, 3);
-  assert.equal(fri.json.nights.find((n) => n.date === SAT).waiting, 1);
-  assert.deepEqual((await staffList(store, SAT)).json.entries.map((e) => e.firstName), ['Sat']);
-  // With no night chosen the list opens on the next open night (Thursday here).
-  assert.equal((await staffList(store)).json.night, '2026-10-22');
-});
-
-test('seated checkbox moves a guest out of line, and unchecking puts them back in their place', async () => {
-  const store = memoryStore();
-  await call(store, { method: 'POST', body: guest({ firstName: 'A', phone: '5125550001' }), now: new Date(NOW.getTime() + 1000) });
-  await call(store, { method: 'POST', body: guest({ firstName: 'B', phone: '5125550002' }), now: new Date(NOW.getTime() + 2000) });
-  await call(store, { method: 'POST', path: '/api/waitlist/status', body: { id: 1, status: 'seated' }, providedKey: KEY });
-  let out = await staffList(store, FRI);
-  assert.deepEqual(out.json.entries.map((e) => [e.firstName, e.status]), [['A', 'seated'], ['B', 'waiting']]);
-  assert.equal(out.json.nights.find((n) => n.date === FRI).waiting, 1);
-  assert.ok(out.json.entries[0].seatedAt);
-
-  await call(store, { method: 'POST', path: '/api/waitlist/status', body: { id: 1, status: 'waiting' }, providedKey: KEY });
-  out = await staffList(store, FRI);
-  assert.deepEqual(out.json.entries.map((e) => [e.firstName, e.status]), [['A', 'waiting'], ['B', 'waiting']]);
+  const out = await staffList(store);
+  assert.deepEqual(out.json.entries.map((e) => e.firstName), ['First', 'Mid', 'Late']);
+  assert.equal(out.json.entries[1].night, SAT);
+  assert.equal(out.json.entries[1].nightLabel, 'Sat, Oct 24');
+  assert.equal(out.json.entries[1].bottles, '4+');
+  assert.ok(out.json.entries[0].createdAt);
 });
 
 test('remove hides a guest, and undo puts them back in their place', async () => {
   const store = memoryStore();
-  await call(store, { method: 'POST', body: guest() });
+  await call(store, { method: 'POST', body: guest({ firstName: 'A', phone: '5125550001' }), now: new Date(NOW.getTime() + 1000) });
+  await call(store, { method: 'POST', body: guest({ firstName: 'B', phone: '5125550002' }), now: new Date(NOW.getTime() + 2000) });
   await call(store, { method: 'POST', path: '/api/waitlist/status', body: { id: 1, status: 'removed' }, providedKey: KEY });
-  assert.equal((await staffList(store, FRI)).json.entries.length, 0);
+  assert.deepEqual((await staffList(store)).json.entries.map((e) => e.firstName), ['B']);
   await call(store, { method: 'POST', path: '/api/waitlist/status', body: { id: 1, status: 'waiting' }, providedKey: KEY });
-  assert.equal((await staffList(store, FRI)).json.entries[0].firstName, 'Ana');
+  assert.deepEqual((await staffList(store)).json.entries.map((e) => e.firstName), ['A', 'B']);
+});
+
+test('clear empties the list and needs the passcode', async () => {
+  const store = memoryStore();
+  await call(store, { method: 'POST', body: guest() });
+  await call(store, { method: 'POST', body: guest({ phone: '5125550002', night: SAT }) });
+  assert.equal((await call(store, { method: 'POST', path: '/api/waitlist/clear' })).status, 401);
+  assert.equal((await staffList(store)).json.entries.length, 2);
+  const out = await call(store, { method: 'POST', path: '/api/waitlist/clear', providedKey: KEY });
+  assert.equal(out.json.cleared, 2);
+  assert.equal((await staffList(store)).json.entries.length, 0);
+  assert.equal(store.rows.length, 2); // kept, just not waiting
 });
 
 test('staff list and status changes need the passcode', async () => {

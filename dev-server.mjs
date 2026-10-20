@@ -27,7 +27,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
-    if (url.pathname === '/api/waitlist' || url.pathname === '/api/waitlist/status') {
+    if (['/api/waitlist', '/api/waitlist/status', '/api/waitlist/clear'].includes(url.pathname)) {
       let raw = '';
       for await (const chunk of req) raw += chunk;
       let body = {};

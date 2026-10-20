@@ -15,7 +15,7 @@ export default {
     for (const key of SETTINGS) if (typeof env[key] === 'string') process.env[key] = env[key];
 
     const url = new URL(request.url);
-    if (url.pathname === '/api/waitlist' || url.pathname === '/api/waitlist/status') return waitlist(request, env, url);
+    if (['/api/waitlist', '/api/waitlist/status', '/api/waitlist/clear'].includes(url.pathname)) return waitlist(request, env, url);
     const route = routes[url.pathname];
     if (!route) {
       // /book (and anything else that reaches here) is the booking page.

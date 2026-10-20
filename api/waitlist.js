@@ -1,9 +1,10 @@
 // GET  /api/waitlist?nights=1           nights a guest can pick (public)
 // POST /api/waitlist                    guest joins (public)
-// GET  /api/waitlist?night=YYYY-MM-DD   staff list for one night (staff key)
-// POST /api/waitlist/status {id,status} staff marks seated / waiting / removed (staff key)
+// GET  /api/waitlist                    staff list: everyone waiting, oldest first (staff key)
+// POST /api/waitlist/status {id,status} staff removes / restores one guest (staff key)
+// POST /api/waitlist/clear              staff clears the whole list (staff key)
 import { validateWaitlist, STATUSES } from '../lib/waitlist.js';
-import { waitlistNights, currentNight, nightLabel } from '../lib/nights.js';
+import { waitlistNights, nightLabel } from '../lib/nights.js';
 
 const staffOk = (key, staffKey) => Boolean(staffKey) && typeof key === 'string' && key === staffKey;
 const DENIED = { status: 401, json: { ok: false, code: 'STAFF_KEY', message: 'Wrong or missing staff passcode.' } };
@@ -20,23 +21,18 @@ export async function handle({ method, path, query = {}, body, staffKey, provide
     return { status: 200, json: { ok: true, updated: await store.setStatus(id, input.status, now) } };
   }
 
+  if (path === '/api/waitlist/clear') {
+    if (method !== 'POST') return { status: 405, json: { ok: false, message: 'Method not allowed' } };
+    if (!staffOk(providedKey, staffKey)) return DENIED;
+    return { status: 200, json: { ok: true, cleared: await store.clearWaiting(now) } };
+  }
+
   if (method === 'GET' && query.nights) return { status: 200, json: { ok: true, nights: nightsFor(now) } };
 
   if (method === 'GET') {
     if (!staffOk(providedKey, staffKey)) return DENIED;
-    const nights = nightsFor(now);
-    const dates = nights.map((n) => n.date);
-    // Default to tonight if it is an open night, otherwise the next open night.
-    const night = dates.includes(query.night) ? query.night : dates[0];
-    const counts = await store.waitingCounts(dates);
-    return {
-      status: 200,
-      json: {
-        ok: true, now: now.toISOString(), currentNight: currentNight(now), night,
-        nights: nights.map((n) => ({ ...n, waiting: counts[n.date] || 0 })),
-        entries: night ? await store.listNight(night) : [],
-      },
-    };
+    const entries = (await store.listWaiting()).map((e) => ({ ...e, nightLabel: e.night ? nightLabel(e.night, now) : '' }));
+    return { status: 200, json: { ok: true, now: now.toISOString(), entries } };
   }
 
   if (method !== 'POST') return { status: 405, json: { ok: false, message: 'Method not allowed' } };

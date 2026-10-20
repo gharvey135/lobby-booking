@@ -46,23 +46,27 @@ async function api(path, opts = {}) {
   return out;
 }
 
-let night = null; // which night's tab is open; null = server picks tonight / next open night
+let clockOffset = 0; // server time minus this device's time, so timers match the server
 
 async function load() {
   if (!key) return askKey();
   let out;
   try {
-    out = await api(`/api/waitlist${night ? `?night=${encodeURIComponent(night)}` : ''}`);
+    out = await api('/api/waitlist');
   } catch (err) {
-    document.getElementById('status')?.replaceChildren(`Could not refresh: ${err.message}`);
+    document.getElementById('status')?.replaceChildren(`Could not update: ${err.message}`);
     return;
   }
   if (!out) return;
-  night = out.night;
-  render(out, new Date(out.now));
+  clockOffset = new Date(out.now) - Date.now();
+  render(out.entries);
   clearInterval(timer);
   timer = setInterval(load, 30000);
 }
+
+const serverNow = () => new Date(Date.now() + clockOffset);
+const fmtClock = (iso) => new Date(iso).toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
+const fmtDay = (iso) => new Date(iso).toLocaleDateString('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric' });
 
 function card(e, i, now) {
   return `
@@ -71,27 +75,35 @@ function card(e, i, now) {
       <div>
         <p class="who">${esc(e.firstName)} ${esc(e.lastName)}</p>
         <p class="meta"><a href="tel:${esc(e.phone)}">${esc(prettyPhone(e.phone))}</a></p>
-        <div class="tags"><span class="tag">Party of ${e.partySize}</span><span class="tag">${esc(e.bottles)} ${e.bottles === '1' ? 'bottle' : 'bottles'}</span></div>
-        <p class="since">Joined ${esc(fmtTime(e.createdAt))} · waiting ${waited(e.createdAt, now)}</p>
+        <div class="tags">
+          ${e.nightLabel ? `<span class="tag tag-night">${esc(e.nightLabel)}</span>` : ''}
+          <span class="tag">Party of ${e.partySize}</span>
+          <span class="tag">${esc(e.bottles)} ${e.bottles === '1' ? 'bottle' : 'bottles'}</span>
+        </div>
+        <p class="since">Joined ${esc(fmtClock(e.createdAt))} on ${esc(fmtDay(e.createdAt))}</p>
       </div>
-      <button class="rm" data-remove="${e.id}" data-name="${esc(e.firstName)} ${esc(e.lastName)}">Remove</button>
+      <div class="side">
+        <span class="timer" data-since="${esc(e.createdAt)}" title="Time waiting">${waited(e.createdAt, now)}</span>
+        <button class="rm" data-remove="${e.id}" data-name="${esc(e.firstName)} ${esc(e.lastName)}">Remove</button>
+      </div>
     </div>`;
 }
 
-// Tabs: the next three open nights, plus any later night someone is waiting for.
-const visibleNights = (out) => out.nights.filter((n, i) => i < 3 || n.waiting > 0 || n.date === out.night);
-
-function render(out, now) {
-  const waiting = out.entries.filter((e) => e.status === 'waiting');
-  const tabs = visibleNights(out).map((n) => `<button data-night="${esc(n.date)}" aria-pressed="${n.date === out.night}">${esc(n.label)}${n.waiting ? `<span class="n">${n.waiting}</span>` : ''}</button>`).join('');
-  const updated = now.toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
+let count = 0;
+function render(entries) {
+  const now = serverNow();
+  count = entries.length;
   app.innerHTML = `
-    <div class="night-tabs">${tabs}</div>
-    <div class="toolbar"><span id="status">${waiting.length} waiting · updated ${updated}</span>
-      <button class="rm" id="refresh">Refresh</button></div>
-    ${waiting.length ? waiting.map((e, i) => card(e, i, now)).join('') : '<p class="empty-list">Nobody is waiting for this night.</p>'}`;
-  document.getElementById('refresh').onclick = load;
+    <div class="toolbar"><span id="status">${count} waiting · updates automatically</span>
+      <button class="rm danger" id="clear" ${count ? '' : 'disabled'}>Clear waitlist</button></div>
+    ${count ? entries.map((e, i) => card(e, i, now)).join('') : '<p class="empty-list">Nobody is on the waitlist.</p>'}`;
 }
+
+// Waiting timers tick every 15 seconds between server updates.
+setInterval(() => {
+  const now = serverNow();
+  for (const t of document.querySelectorAll('.timer')) t.textContent = waited(t.dataset.since, now);
+}, 15000);
 
 async function setStatus(id, status) {
   try {
@@ -120,8 +132,16 @@ function offerUndo(id, name) {
 }
 
 app.addEventListener('click', async (ev) => {
-  const tab = ev.target.closest('button[data-night]');
-  if (tab) { night = tab.dataset.night; return load(); }
+  if (ev.target.closest('#clear')) {
+    if (!confirm(`Are you sure you want to clear the waitlist?\n\nThis removes all ${count} ${count === 1 ? 'person' : 'people'} on the list. It cannot be undone.`)) return;
+    try {
+      await api('/api/waitlist/clear', { method: 'POST', body: '{}' });
+    } catch (err) {
+      alert(`Could not clear: ${err.message}`);
+    }
+    undoBar.hidden = true;
+    return load();
+  }
   const rm = ev.target.closest('button[data-remove]');
   if (!rm) return;
   rm.disabled = true;
