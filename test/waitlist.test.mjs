@@ -19,7 +19,8 @@ test('a night lasts until 3am the next morning in Austin', () => {
   assert.equal(currentNight(new Date('2026-10-24T08:30:00Z')), SAT);
   // At 1:30am Saturday, Friday is still offered first.
   assert.equal(waitlistNights(new Date('2026-10-24T06:30:00Z'))[0], FRI);
-  assert.deepEqual(waitlistNights(NOW), ['2026-10-22', FRI, SAT, '2026-10-29', '2026-10-30', '2026-10-31']);
+  assert.deepEqual(waitlistNights(NOW).slice(0, 6), ['2026-10-22', FRI, SAT, '2026-10-29', '2026-10-30', '2026-10-31']);
+  assert.equal(waitlistNights(NOW).length, 24); // eight weeks of Thu/Fri/Sat
 });
 
 test('guests see the nights they can pick', async () => {
@@ -61,11 +62,13 @@ test('seated checkbox moves a guest out of line, and unchecking puts them back i
   assert.deepEqual(out.json.entries.map((e) => [e.firstName, e.status]), [['A', 'waiting'], ['B', 'waiting']]);
 });
 
-test('remove hides a guest from the list', async () => {
+test('remove hides a guest, and undo puts them back in their place', async () => {
   const store = memoryStore();
   await call(store, { method: 'POST', body: guest() });
   await call(store, { method: 'POST', path: '/api/waitlist/status', body: { id: 1, status: 'removed' }, providedKey: KEY });
   assert.equal((await staffList(store, FRI)).json.entries.length, 0);
+  await call(store, { method: 'POST', path: '/api/waitlist/status', body: { id: 1, status: 'waiting' }, providedKey: KEY });
+  assert.equal((await staffList(store, FRI)).json.entries[0].firstName, 'Ana');
 });
 
 test('staff list and status changes need the passcode', async () => {

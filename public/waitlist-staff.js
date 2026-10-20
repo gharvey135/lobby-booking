@@ -65,61 +65,69 @@ async function load() {
 }
 
 function card(e, i, now) {
-  const seated = e.status === 'seated';
   return `
-    <div class="card entry${seated ? ' seated' : ''}">
-      <span class="pos">${seated ? '' : i + 1}</span>
+    <div class="card entry">
+      <span class="pos">${i + 1}</span>
       <div>
         <p class="who">${esc(e.firstName)} ${esc(e.lastName)}</p>
         <p class="meta"><a href="tel:${esc(e.phone)}">${esc(prettyPhone(e.phone))}</a></p>
         <div class="tags"><span class="tag">Party of ${e.partySize}</span><span class="tag">${esc(e.bottles)} ${e.bottles === '1' ? 'bottle' : 'bottles'}</span></div>
-        <p class="since">Joined ${esc(fmtTime(e.createdAt))}${seated
-          ? ` · seated ${esc(fmtTime(e.seatedAt))}`
-          : ` · waiting ${waited(e.createdAt, now)}`}</p>
+        <p class="since">Joined ${esc(fmtTime(e.createdAt))} · waiting ${waited(e.createdAt, now)}</p>
       </div>
-      <div class="side">
-        <label class="seat"><input type="checkbox" data-seat="${e.id}" ${seated ? 'checked' : ''} aria-label="Seated: ${esc(e.firstName)} ${esc(e.lastName)}">Seated</label>
-        ${seated ? '' : `<button class="rm small" data-remove="${e.id}" data-name="${esc(e.firstName)} ${esc(e.lastName)}">Remove</button>`}
-      </div>
+      <button class="rm" data-remove="${e.id}" data-name="${esc(e.firstName)} ${esc(e.lastName)}">Remove</button>
     </div>`;
 }
 
+// Tabs: the next three open nights, plus any later night someone is waiting for.
+const visibleNights = (out) => out.nights.filter((n, i) => i < 3 || n.waiting > 0 || n.date === out.night);
+
 function render(out, now) {
   const waiting = out.entries.filter((e) => e.status === 'waiting');
-  const seated = out.entries.filter((e) => e.status === 'seated');
-  const tabs = out.nights.map((n) => `<button data-night="${esc(n.date)}" aria-pressed="${n.date === out.night}">${esc(n.label)}${n.waiting ? `<span class="n">${n.waiting}</span>` : ''}</button>`).join('');
+  const tabs = visibleNights(out).map((n) => `<button data-night="${esc(n.date)}" aria-pressed="${n.date === out.night}">${esc(n.label)}${n.waiting ? `<span class="n">${n.waiting}</span>` : ''}</button>`).join('');
   const updated = now.toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
   app.innerHTML = `
     <div class="night-tabs">${tabs}</div>
-    <div class="toolbar"><span id="status">${waiting.length} waiting · ${seated.length} seated · updated ${updated}</span>
+    <div class="toolbar"><span id="status">${waiting.length} waiting · updated ${updated}</span>
       <button class="rm" id="refresh">Refresh</button></div>
-    ${waiting.length ? waiting.map((e, i) => card(e, i, now)).join('') : '<p class="empty-list">Nobody is waiting for this night.</p>'}
-    ${seated.length ? `<p class="section-title">Seated (uncheck to put back in line)</p>${seated.map((e, i) => card(e, i, now)).join('')}` : ''}`;
+    ${waiting.length ? waiting.map((e, i) => card(e, i, now)).join('') : '<p class="empty-list">Nobody is waiting for this night.</p>'}`;
   document.getElementById('refresh').onclick = load;
 }
 
 async function setStatus(id, status) {
   try {
     await api('/api/waitlist/status', { method: 'POST', body: JSON.stringify({ id, status }) });
+    return true;
   } catch (err) {
     alert(`Could not update: ${err.message}`);
+    return false;
+  } finally {
+    load();
   }
-  load();
 }
 
-app.addEventListener('change', (ev) => {
-  const box = ev.target.closest('input[data-seat]');
-  if (box) setStatus(Number(box.dataset.seat), box.checked ? 'seated' : 'waiting');
-});
+// After Remove, an Undo bar shows for 8 seconds in case of a mis-tap.
+const undoBar = document.createElement('div');
+undoBar.className = 'undo';
+undoBar.hidden = true;
+document.body.append(undoBar);
+let undoTimer;
+function offerUndo(id, name) {
+  clearTimeout(undoTimer);
+  undoBar.innerHTML = `<span>Removed ${esc(name)}</span><button type="button">Undo</button>`;
+  undoBar.hidden = false;
+  undoBar.querySelector('button').onclick = () => { undoBar.hidden = true; setStatus(id, 'waiting'); };
+  undoTimer = setTimeout(() => { undoBar.hidden = true; }, 8000);
+}
 
-app.addEventListener('click', (ev) => {
+app.addEventListener('click', async (ev) => {
   const tab = ev.target.closest('button[data-night]');
   if (tab) { night = tab.dataset.night; return load(); }
   const rm = ev.target.closest('button[data-remove]');
-  if (rm && confirm(`Remove ${rm.dataset.name} from the waitlist? Use this for no-shows or people who left, not for seated guests.`)) {
-    rm.disabled = true;
-    setStatus(Number(rm.dataset.remove), 'removed');
-  }
+  if (!rm) return;
+  rm.disabled = true;
+  rm.closest('.entry').style.opacity = '0.4';
+  const id = Number(rm.dataset.remove);
+  if (await setStatus(id, 'removed')) offerUndo(id, rm.dataset.name);
 });
 
 load();

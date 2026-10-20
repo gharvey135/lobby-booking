@@ -16,7 +16,6 @@
   <header class="brand">
     <p class="brand-kicker">Austin, Texas</p>
     <h1 class="brand-name">The Lobby <em>Social Bar</em></h1>
-    <p class="brand-event">Table Waitlist</p>
   </header>
 
   <main class="wl" id="app" aria-live="polite">
@@ -24,10 +23,14 @@
     <p class="sub">Tables are sold out right now. Leave your details and we'll reach out if one opens up.</p>
     <form id="form" novalidate>
       <p id="notice" class="notice" hidden></p>
-      <fieldset class="field" data-f="night">
-        <legend>Night</legend>
-        <div class="choices nights" id="nights"><p class="fine" style="margin:0">Loading nights…</p></div>
-      </fieldset>
+      <div class="field" data-f="night">
+        <span class="label" id="dateLabel">Date</span>
+        <button type="button" class="date-field" id="dateBtn" aria-labelledby="dateLabel dateBtn" aria-expanded="false" aria-controls="cal">
+          <span id="dateText">Select a date</span><span class="cal-icon" aria-hidden="true">▾</span>
+        </button>
+        <input type="hidden" name="night" id="night">
+        <div class="cal" id="cal" hidden></div>
+      </div>
       <div class="row2">
         <div class="field" data-f="firstName"><label for="firstName">First name</label>
           <input id="firstName" name="firstName" autocomplete="given-name" maxlength="40" required></div>
