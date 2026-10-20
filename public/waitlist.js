@@ -3,6 +3,17 @@ const btn = document.getElementById('submit');
 const notice = document.getElementById('notice');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+async function loadNights() {
+  const box = document.getElementById('nights');
+  try {
+    const out = await (await fetch('/api/waitlist?nights=1')).json();
+    box.innerHTML = out.nights.map((n) => `<label class="choice"><input type="radio" name="night" value="${esc(n.date)}"><span>${esc(n.label)}</span></label>`).join('');
+  } catch {
+    box.innerHTML = '<p class="fine" style="margin:0">Could not load nights. Please refresh the page.</p>';
+  }
+}
+loadNights();
+
 function showErrors(fields = {}) {
   for (const box of form.querySelectorAll('[data-f]')) {
     const name = box.dataset.f;
@@ -41,8 +52,9 @@ function done(out) {
       <div class="seal">✓</div>
       <h2>${out.alreadyOnList ? 'Already on the list' : "You're on the list"}</h2>
       <p class="thanks">${out.firstName ? `Thanks, ${esc(out.firstName)}.` : 'Thank you.'}</p>
+      ${out.night ? `<p class="sub">${esc(out.night)}</p>` : ''}
       <p class="sub">${out.alreadyOnList
-        ? 'This phone number is already waiting, so you keep your original place in line.'
+        ? 'This phone number is already waiting for that night, so you keep your original place in line.'
         : "We'll reach out if a table opens up. Keep your phone close."}</p>
     </div>`;
   window.scrollTo(0, 0);

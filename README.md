@@ -243,9 +243,10 @@ These were chosen to get a working page and are all in `config/venue.js`:
 
 ## Waitlist (for sold-out nights)
 
-- Guest link to share: `/waitlist`. Collects first and last name, phone, party size and a bottle commitment of 1, 2, 3 or 4+.
-- Staff list: `/waitlist-staff`. It is ordered longest-waiting first, refreshes every 30 seconds, and has tap-to-call and Remove.
+- Guest link to share: `/waitlist`. Guests pick a night (Thu, Fri or Sat, the next two weeks) and give first and last name, phone, party size and a bottle commitment of 1, 2, 3 or 4+.
+- A night runs until 3am the next morning, Austin time, so 1am Saturday is still Friday night. See `lib/nights.js`. Closed and extra nights come from `schedule` in `config/venue.js`.
+- Staff list: `/waitlist-staff`. It has one tab per night, ordered longest-waiting first, and refreshes every 30 seconds. **Seated** checkbox moves a guest to a seated section; unchecking returns them to their original place. **Remove** is for no-shows.
+- Past nights drop off the tabs at 3am automatically. Nothing needs clearing between shifts. Rows are never deleted.
 - The staff passcode is the `WAITLIST_STAFF_KEY` secret, with a local copy in `.waitlist-staff-key`, which is gitignored. A link ending in `#key=PASSCODE` signs a phone in, and the passcode is remembered on that device.
-- Storage is the D1 database `lobby-waitlist`, with the schema in `migrations/`. Remove marks a row `removed` and never deletes it.
-- The same phone number signing up twice keeps its original place.
-- To change the passcode, run `npx wrangler secret put WAITLIST_STAFF_KEY`.
+- Storage is the D1 database `lobby-waitlist`, with the schema in `migrations/`. Apply new migrations with `npx wrangler d1 migrations apply lobby-waitlist --remote`.
+- The same phone number signing up twice for the same night keeps its original place.

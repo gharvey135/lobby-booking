@@ -24,6 +24,10 @@
     <p class="sub">Tables are sold out right now. Leave your details and we'll reach out if one opens up.</p>
     <form id="form" novalidate>
       <p id="notice" class="notice" hidden></p>
+      <fieldset class="field" data-f="night">
+        <legend>Night</legend>
+        <div class="choices nights" id="nights"><p class="fine" style="margin:0">Loading nights…</p></div>
+      </fieldset>
       <div class="row2">
         <div class="field" data-f="firstName"><label for="firstName">First name</label>
           <input id="firstName" name="firstName" autocomplete="given-name" maxlength="40" required></div>
@@ -45,7 +49,7 @@
       </fieldset>
       <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
       <button class="btn" type="submit" id="submit">Join waitlist</button>
-      <p class="fine">Joining the waitlist does not reserve a table. We'll reach out in the order people signed up.</p>
+      <p class="fine">Joining the waitlist does not guarantee a table. Parties are seated in the order they joined the list.</p>
     </form>
   </main>
 

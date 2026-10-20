@@ -15,7 +15,7 @@ export default {
     for (const key of SETTINGS) if (typeof env[key] === 'string') process.env[key] = env[key];
 
     const url = new URL(request.url);
-    if (url.pathname === '/api/waitlist' || url.pathname === '/api/waitlist/remove') return waitlist(request, env, url);
+    if (url.pathname === '/api/waitlist' || url.pathname === '/api/waitlist/status') return waitlist(request, env, url);
     const route = routes[url.pathname];
     if (!route) {
       // /book (and anything else that reaches here) is the booking page.
@@ -48,6 +48,7 @@ async function waitlist(request, env, url) {
     out = await handleWaitlist({
       method: request.method,
       path: url.pathname,
+      query: Object.fromEntries(url.searchParams),
       body,
       staffKey: env.WAITLIST_STAFF_KEY,
       providedKey: request.headers.get('x-staff-key'),

@@ -27,14 +27,14 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
-    if (url.pathname === '/api/waitlist' || url.pathname === '/api/waitlist/remove') {
+    if (url.pathname === '/api/waitlist' || url.pathname === '/api/waitlist/status') {
       let raw = '';
       for await (const chunk of req) raw += chunk;
       let body = {};
       try {
         body = raw ? JSON.parse(raw) : {};
       } catch {}
-      const out = await handleWaitlist({ method: req.method, path: url.pathname, body, staffKey: STAFF_KEY, providedKey: req.headers['x-staff-key'], store: waitlistStore });
+      const out = await handleWaitlist({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body, staffKey: STAFF_KEY, providedKey: req.headers['x-staff-key'], store: waitlistStore });
       res.writeHead(out.status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       return res.end(JSON.stringify(out.json));
     }

@@ -18,6 +18,8 @@ fieldset.field legend { padding: 0; margin-bottom: 6px; font: 500 10px/1 var(--s
 .invalid .choice span { border-color: var(--red); }
 .notice { margin: 0 0 14px; padding: 12px 14px; border-radius: 10px; background: rgba(196, 30, 58, 0.16); border: 1px solid rgba(196, 30, 58, 0.5); font-size: 13px; }
 
+.nights .choice span { font-size: 14px; }
+
 /* Staff list */
 .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; color: var(--muted); font-size: 12px; }
 .entry { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: start; }
@@ -30,3 +32,16 @@ fieldset.field legend { padding: 0; margin-bottom: 6px; font: 500 10px/1 var(--s
 .tag { padding: 4px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; }
 .rm { background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font: 500 11px var(--sans); letter-spacing: 0.1em; text-transform: uppercase; padding: 8px 10px; cursor: pointer; }
 .empty-list { text-align: center; color: var(--muted); padding: 40px 0; }
+
+.night-tabs { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 12px; padding: 0 16px 4px; scrollbar-width: none; }
+.night-tabs button { flex: none; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--cream); font: 500 13px var(--sans); cursor: pointer; white-space: nowrap; }
+.night-tabs button[aria-pressed="true"] { border-color: var(--gold); background: rgba(201, 165, 106, 0.14); }
+.night-tabs .n { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--red); color: #fff; font-size: 11px; font-weight: 600; }
+.section-title { margin: 22px 0 10px; font: 500 10px/1 var(--sans); letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); }
+.seat { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; font: 500 10px var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.seat input { width: 30px; height: 30px; min-height: 0; padding: 0; margin: 0; border: 1px solid var(--gold); border-radius: 8px; background: var(--panel); cursor: pointer; }
+.seat input:checked { background: var(--gold); }
+.seat input:checked::after { content: '✓'; display: block; text-align: center; line-height: 28px; color: var(--ink); font-weight: 700; }
+.entry.seated { opacity: 0.55; }
+.entry .side { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.rm.small { padding: 6px 8px; font-size: 10px; }
