@@ -59,7 +59,7 @@ async function load() {
   }
   if (!out) return;
   clockOffset = new Date(out.now) - Date.now();
-  render(out.entries);
+  render(out);
   clearInterval(timer);
   timer = setInterval(load, 30000);
 }
@@ -76,27 +76,47 @@ function card(e, i, now) {
         <p class="who">${esc(e.firstName)} ${esc(e.lastName)}</p>
         <p class="meta"><a href="tel:${esc(e.phone)}">${esc(prettyPhone(e.phone))}</a></p>
         <div class="tags">
-          ${e.nightLabel ? `<span class="tag tag-night">${esc(e.nightLabel)}</span>` : ''}
           <span class="tag">Party of ${e.partySize}</span>
           <span class="tag">${esc(e.bottles)} ${e.bottles === '1' ? 'bottle' : 'bottles'}</span>
         </div>
         <p class="since">Joined ${esc(fmtClock(e.createdAt))} on ${esc(fmtDay(e.createdAt))}</p>
       </div>
       <div class="side">
-        <span class="timer" data-since="${esc(e.createdAt)}" title="Time waiting">${waited(e.createdAt, now)}</span>
+        ${e.sameDay ? `<span class="timer" data-since="${esc(e.createdAt)}" title="Time waiting">${waited(e.createdAt, now)}</span>` : ''}
         <button class="rm" data-remove="${e.id}" data-name="${esc(e.firstName)} ${esc(e.lastName)}">Remove</button>
       </div>
     </div>`;
 }
 
-let count = 0;
-function render(entries) {
+const list = (entries, now) => entries.map((e, i) => card(e, i, now)).join('');
+
+let clearCount = 0;
+function render(out) {
   const now = serverNow();
-  count = entries.length;
+  const tonight = out.entries.filter((e) => e.section === 'tonight');
+  const future = out.entries.filter((e) => e.section === 'future').sort((a, b) => a.night.localeCompare(b.night) || a.createdAt.localeCompare(b.createdAt));
+  const past = out.entries.filter((e) => e.section === 'past');
+  clearCount = tonight.length + past.length;
+
+  const groups = [];
+  for (const e of future) {
+    if (!groups.length || groups.at(-1).night !== e.night) groups.push({ night: e.night, label: e.nightLabel, entries: [] });
+    groups.at(-1).entries.push(e);
+  }
+
   app.innerHTML = `
-    <div class="toolbar"><span id="status">${count} waiting · updates automatically</span>
-      <button class="rm danger" id="clear" ${count ? '' : 'disabled'}>Clear waitlist</button></div>
-    ${count ? entries.map((e, i) => card(e, i, now)).join('') : '<p class="empty-list">Nobody is on the waitlist.</p>'}`;
+    <div class="toolbar"><span id="status">Updates automatically</span>
+      <button class="rm danger" id="clear" ${clearCount ? '' : 'disabled'}>Refresh</button></div>
+
+    <h2 class="section-head">${esc(out.tonightLabel)}<span class="count">${tonight.length} waiting</span></h2>
+    ${tonight.length ? list(tonight, now) : '<p class="empty-list">Nobody is on tonight\'s waitlist.</p>'}
+
+    ${past.length ? `<h2 class="section-head muted">Earlier nights, not cleared<span class="count">${past.length}</span></h2>${list(past, now)}` : ''}
+
+    <div class="divider"><span>Future Waitlist</span></div>
+    ${groups.length
+      ? groups.map((g) => `<h3 class="group-head">${esc(g.label)}<span class="count">${g.entries.length} waiting</span></h3>${list(g.entries, now)}`).join('')
+      : '<p class="empty-list">No one is waiting for a future night.</p>'}`;
 }
 
 // Waiting timers tick every 15 seconds between server updates.
@@ -133,7 +153,7 @@ function offerUndo(id, name) {
 
 app.addEventListener('click', async (ev) => {
   if (ev.target.closest('#clear')) {
-    if (!confirm(`Are you sure you want to clear the waitlist?\n\nThis removes all ${count} ${count === 1 ? 'person' : 'people'} on the list. It cannot be undone.`)) return;
+    if (!confirm(`Are you sure you want to clear the waitlist?\n\nThis removes the ${clearCount} ${clearCount === 1 ? 'person' : 'people'} on tonight's list. The Future Waitlist stays.`)) return;
     try {
       await api('/api/waitlist/clear', { method: 'POST', body: '{}' });
     } catch (err) {

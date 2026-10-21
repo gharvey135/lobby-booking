@@ -2,9 +2,9 @@
 // POST /api/waitlist                    guest joins (public)
 // GET  /api/waitlist                    staff list: everyone waiting, oldest first (staff key)
 // POST /api/waitlist/status {id,status} staff removes / restores one guest (staff key)
-// POST /api/waitlist/clear              staff clears the whole list (staff key)
+// POST /api/waitlist/clear              staff clears tonight and past nights; future nights stay (staff key)
 import { validateWaitlist, STATUSES } from '../lib/waitlist.js';
-import { waitlistNights, nightLabel } from '../lib/nights.js';
+import { waitlistNights, nightLabel, currentNight } from '../lib/nights.js';
 
 const staffOk = (key, staffKey) => Boolean(staffKey) && typeof key === 'string' && key === staffKey;
 const DENIED = { status: 401, json: { ok: false, code: 'STAFF_KEY', message: 'Wrong or missing staff passcode.' } };
@@ -24,15 +24,23 @@ export async function handle({ method, path, query = {}, body, staffKey, provide
   if (path === '/api/waitlist/clear') {
     if (method !== 'POST') return { status: 405, json: { ok: false, message: 'Method not allowed' } };
     if (!staffOk(providedKey, staffKey)) return DENIED;
-    return { status: 200, json: { ok: true, cleared: await store.clearWaiting(now) } };
+    return { status: 200, json: { ok: true, cleared: await store.clearWaiting(now, currentNight(now)) } };
   }
 
   if (method === 'GET' && query.nights) return { status: 200, json: { ok: true, nights: nightsFor(now) } };
 
   if (method === 'GET') {
     if (!staffOk(providedKey, staffKey)) return DENIED;
-    const entries = (await store.listWaiting()).map((e) => ({ ...e, nightLabel: e.night ? nightLabel(e.night, now) : '' }));
-    return { status: 200, json: { ok: true, now: now.toISOString(), entries } };
+    const tonight = currentNight(now);
+    // section: 'tonight' | 'future' | 'past' (a past night nobody cleared).
+    // sameDay: they signed up on the night they asked for, so a wait timer makes sense.
+    const entries = (await store.listWaiting()).map((e) => ({
+      ...e,
+      nightLabel: e.night ? nightLabel(e.night, now) : '',
+      section: !e.night || e.night < tonight ? 'past' : e.night === tonight ? 'tonight' : 'future',
+      sameDay: Boolean(e.night) && currentNight(new Date(e.createdAt)) === e.night,
+    }));
+    return { status: 200, json: { ok: true, now: now.toISOString(), tonight, tonightLabel: nightLabel(tonight, now), entries } };
   }
 
   if (method !== 'POST') return { status: 405, json: { ok: false, message: 'Method not allowed' } };

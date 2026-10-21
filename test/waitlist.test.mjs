@@ -54,16 +54,46 @@ test('remove hides a guest, and undo puts them back in their place', async () =>
   assert.deepEqual((await staffList(store)).json.entries.map((e) => e.firstName), ['A', 'B']);
 });
 
-test('clear empties the list and needs the passcode', async () => {
+test('sections: tonight vs future; timer only for same-day sign-ups', async () => {
   const store = memoryStore();
-  await call(store, { method: 'POST', body: guest() });
-  await call(store, { method: 'POST', body: guest({ phone: '5125550002', night: SAT }) });
-  assert.equal((await call(store, { method: 'POST', path: '/api/waitlist/clear' })).status, 401);
-  assert.equal((await staffList(store)).json.entries.length, 2);
-  const out = await call(store, { method: 'POST', path: '/api/waitlist/clear', providedKey: KEY });
-  assert.equal(out.json.cleared, 2);
-  assert.equal((await staffList(store)).json.entries.length, 0);
+  // Friday 2026-10-23, 11pm in Austin, and 1am Saturday (still Friday night).
+  const fri11pm = new Date('2026-10-24T04:00:00Z');
+  const sat1am = new Date('2026-10-24T06:00:00Z');
+  await call(store, { method: 'POST', body: guest({ firstName: 'Early', phone: '5125550001' }), now: NOW }); // Tue, for Fri
+  await call(store, { method: 'POST', body: guest({ firstName: 'Same', phone: '5125550002' }), now: fri11pm });
+  await call(store, { method: 'POST', body: guest({ firstName: 'Next', phone: '5125550003', night: SAT }), now: fri11pm });
+
+  const out = await call(store, { method: 'GET', providedKey: KEY, now: sat1am });
+  const by = Object.fromEntries(out.json.entries.map((e) => [e.firstName, e]));
+  assert.equal(out.json.tonight, FRI);
+  assert.equal(by.Early.section, 'tonight');
+  assert.equal(by.Early.sameDay, false); // signed up Tuesday: no timer
+  assert.equal(by.Same.section, 'tonight');
+  assert.equal(by.Same.sameDay, true);
+  assert.equal(by.Next.section, 'future');
+});
+
+test('refresh clears tonight and earlier nights, keeps the Future Waitlist, and needs the passcode', async () => {
+  const store = memoryStore();
+  const fri10pm = new Date('2026-10-24T03:00:00Z');
+  await call(store, { method: 'POST', body: guest(), now: fri10pm });
+  await call(store, { method: 'POST', body: guest({ phone: '5125550002', night: SAT }), now: fri10pm });
+  assert.equal((await call(store, { method: 'POST', path: '/api/waitlist/clear', now: fri10pm })).status, 401);
+  const out = await call(store, { method: 'POST', path: '/api/waitlist/clear', providedKey: KEY, now: fri10pm });
+  assert.equal(out.json.cleared, 1);
+  const left = (await call(store, { method: 'GET', providedKey: KEY, now: fri10pm })).json.entries;
+  assert.deepEqual(left.map((e) => e.night), [SAT]);
   assert.equal(store.rows.length, 2); // kept, just not waiting
+});
+
+test('review-link switch opens tonight on a weekday', () => {
+  process.env.WAITLIST_OPEN_TONIGHT = '1';
+  try {
+    assert.equal(waitlistNights(NOW)[0], '2026-10-20'); // a Tuesday
+  } finally {
+    delete process.env.WAITLIST_OPEN_TONIGHT;
+  }
+  assert.equal(waitlistNights(NOW)[0], '2026-10-22');
 });
 
 test('staff list and status changes need the passcode', async () => {

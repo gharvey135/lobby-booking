@@ -7,7 +7,7 @@ import { handle as handleWaitlist } from '../api/waitlist.js';
 import { d1Store } from '../lib/waitlist.js';
 
 const routes = { '/api/event': handleEvent, '/api/reservations': handleReservation };
-const SETTINGS = ['TABLELIST_MODE', 'TABLELIST_API_KEY', 'TABLELIST_VENUE_ID', 'TABLELIST_NOTES_IN_NAME'];
+const SETTINGS = ['TABLELIST_MODE', 'TABLELIST_API_KEY', 'TABLELIST_VENUE_ID', 'TABLELIST_NOTES_IN_NAME', 'WAITLIST_OPEN_TONIGHT'];
 
 export default {
   async fetch(request, env) {
