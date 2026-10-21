@@ -2,7 +2,7 @@
 // POST /api/waitlist                    guest joins (public)
 // GET  /api/waitlist                    staff list: everyone waiting, oldest first (staff key)
 // POST /api/waitlist/status {id,status} staff removes / restores one guest (staff key)
-// POST /api/waitlist/clear              staff clears tonight and past nights; future nights stay (staff key)
+// POST /api/waitlist/clear              staff clears everyone, every night (staff key)
 import { validateWaitlist, STATUSES } from '../lib/waitlist.js';
 import { waitlistNights, nightLabel, currentNight } from '../lib/nights.js';
 
@@ -24,7 +24,7 @@ export async function handle({ method, path, query = {}, body, staffKey, provide
   if (path === '/api/waitlist/clear') {
     if (method !== 'POST') return { status: 405, json: { ok: false, message: 'Method not allowed' } };
     if (!staffOk(providedKey, staffKey)) return DENIED;
-    return { status: 200, json: { ok: true, cleared: await store.clearWaiting(now, currentNight(now)) } };
+    return { status: 200, json: { ok: true, cleared: await store.clearWaiting(now) } };
   }
 
   if (method === 'GET' && query.nights) return { status: 200, json: { ok: true, nights: nightsFor(now) } };
@@ -40,7 +40,8 @@ export async function handle({ method, path, query = {}, body, staffKey, provide
       section: !e.night || e.night < tonight ? 'past' : e.night === tonight ? 'tonight' : 'future',
       sameDay: Boolean(e.night) && currentNight(new Date(e.createdAt)) === e.night,
     }));
-    return { status: 200, json: { ok: true, now: now.toISOString(), tonight, tonightLabel: nightLabel(tonight, now), entries } };
+    const openTonight = waitlistNights(now).includes(tonight);
+    return { status: 200, json: { ok: true, now: now.toISOString(), tonight, openTonight, tonightLabel: nightLabel(tonight, now), entries } };
   }
 
   if (method !== 'POST') return { status: 405, json: { ok: false, message: 'Method not allowed' } };

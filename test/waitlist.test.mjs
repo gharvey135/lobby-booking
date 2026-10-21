@@ -73,27 +73,26 @@ test('sections: tonight vs future; timer only for same-day sign-ups', async () =
   assert.equal(by.Next.section, 'future');
 });
 
-test('refresh clears tonight and earlier nights, keeps the Future Waitlist, and needs the passcode', async () => {
+test('refresh clears everyone on every night, and needs the passcode', async () => {
   const store = memoryStore();
   const fri10pm = new Date('2026-10-24T03:00:00Z');
   await call(store, { method: 'POST', body: guest(), now: fri10pm });
   await call(store, { method: 'POST', body: guest({ phone: '5125550002', night: SAT }), now: fri10pm });
   assert.equal((await call(store, { method: 'POST', path: '/api/waitlist/clear', now: fri10pm })).status, 401);
   const out = await call(store, { method: 'POST', path: '/api/waitlist/clear', providedKey: KEY, now: fri10pm });
-  assert.equal(out.json.cleared, 1);
-  const left = (await call(store, { method: 'GET', providedKey: KEY, now: fri10pm })).json.entries;
-  assert.deepEqual(left.map((e) => e.night), [SAT]);
+  assert.equal(out.json.cleared, 2);
+  assert.equal((await call(store, { method: 'GET', providedKey: KEY, now: fri10pm })).json.entries.length, 0);
   assert.equal(store.rows.length, 2); // kept, just not waiting
 });
 
-test('review-link switch opens tonight on a weekday', () => {
-  process.env.WAITLIST_OPEN_TONIGHT = '1';
-  try {
-    assert.equal(waitlistNights(NOW)[0], '2026-10-20'); // a Tuesday
-  } finally {
-    delete process.env.WAITLIST_OPEN_TONIGHT;
-  }
-  assert.equal(waitlistNights(NOW)[0], '2026-10-22');
+test('closed nights cannot be picked and are flagged closed for staff', async () => {
+  const store = memoryStore();
+  // NOW is a Tuesday: not offered to guests, rejected if sent anyway.
+  assert.ok(!waitlistNights(NOW).includes('2026-10-20'));
+  assert.equal((await call(store, { method: 'POST', body: guest({ night: '2026-10-20' }) })).status, 400);
+  assert.equal((await staffList(store)).json.openTonight, false);
+  const fri = new Date('2026-10-24T03:00:00Z');
+  assert.equal((await call(store, { method: 'GET', providedKey: KEY, now: fri })).json.openTonight, true);
 });
 
 test('staff list and status changes need the passcode', async () => {

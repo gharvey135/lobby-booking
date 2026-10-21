@@ -90,13 +90,13 @@ function card(e, i, now) {
 
 const list = (entries, now) => entries.map((e, i) => card(e, i, now)).join('');
 
-let clearCount = 0;
+let total = 0;
 function render(out) {
   const now = serverNow();
   const tonight = out.entries.filter((e) => e.section === 'tonight');
   const future = out.entries.filter((e) => e.section === 'future').sort((a, b) => a.night.localeCompare(b.night) || a.createdAt.localeCompare(b.createdAt));
   const past = out.entries.filter((e) => e.section === 'past');
-  clearCount = tonight.length + past.length;
+  total = out.entries.length;
 
   const groups = [];
   for (const e of future) {
@@ -106,10 +106,10 @@ function render(out) {
 
   app.innerHTML = `
     <div class="toolbar"><span id="status">Updates automatically</span>
-      <button class="rm danger" id="clear" ${clearCount ? '' : 'disabled'}>Refresh</button></div>
+      <button class="rm danger" id="clear">Refresh</button></div>
 
-    <h2 class="section-head">${esc(out.tonightLabel)}<span class="count">${tonight.length} waiting</span></h2>
-    ${tonight.length ? list(tonight, now) : '<p class="empty-list">Nobody is on tonight\'s waitlist.</p>'}
+    ${out.openTonight || tonight.length ? `<h2 class="section-head">${esc(out.tonightLabel)}<span class="count">${tonight.length} waiting</span></h2>
+    ${tonight.length ? list(tonight, now) : '<p class="empty-list">Nobody is on tonight\'s waitlist.</p>'}` : ''}
 
     ${past.length ? `<h2 class="section-head muted">Earlier nights, not cleared<span class="count">${past.length}</span></h2>${list(past, now)}` : ''}
 
@@ -153,7 +153,8 @@ function offerUndo(id, name) {
 
 app.addEventListener('click', async (ev) => {
   if (ev.target.closest('#clear')) {
-    if (!confirm(`Are you sure you want to clear the waitlist?\n\nThis removes the ${clearCount} ${clearCount === 1 ? 'person' : 'people'} on tonight's list. The Future Waitlist stays.`)) return;
+    if (!total) return alert('The waitlist is already empty.');
+    if (!confirm(`Are you sure you want to clear the waitlist?\n\nThis removes ${total === 1 ? '1 person' : `all ${total} people`}, tonight and future dates. It cannot be undone.`)) return;
     try {
       await api('/api/waitlist/clear', { method: 'POST', body: '{}' });
     } catch (err) {
