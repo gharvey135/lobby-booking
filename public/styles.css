@@ -157,6 +157,10 @@ details.info li { margin: 4px 0; }
 }
 .btn:active { background: var(--red-deep); }
 .btn[disabled] { opacity: 0.75; cursor: default; }
+/* Back (Steps 2 and 3): same button, compact, on the left of the forward action */
+.sheet-actions { display: flex; align-items: center; gap: 10px; }
+.sheet-actions > .btn:not(.back) { flex: 1 1 auto; }
+.btn.back { flex: 0 0 auto; width: auto; min-height: 44px; padding: 0 16px; font-size: 11px; letter-spacing: 0.16em; }
 .btn.ghost { background: transparent; color: var(--muted); min-height: 44px; letter-spacing: 0.16em; font-size: 11px; }
 .spinner { display: inline-block; width: 14px; height: 14px; margin-right: 10px; vertical-align: -2px; border: 2px solid rgba(255, 255, 255, 0.35); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

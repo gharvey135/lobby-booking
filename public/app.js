@@ -227,7 +227,7 @@ function infoScreen() {
         <textarea id="notes" name="notes" maxlength="200" placeholder="Birthday, anniversary…">${esc(state.form.notes)}</textarea>
       </div>
       <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <div class="sheet"><div class="sheet-inner"><button class="btn" type="submit">Review reservation</button></div></div>
+      <div class="sheet"><div class="sheet-inner sheet-actions"><button class="btn back" type="button" data-act="back">Back</button><button class="btn" type="submit">Review reservation</button></div></div>
     </form>
   </section>`;
 }
@@ -269,7 +269,8 @@ function reviewScreen() {
       </dl>
     </div>
     <p class="fine">By confirming you agree to the ${plural(sum(sel, 'bottleMinimum'), 'bottle')} minimum for ${esc(namesOf(sel))}.</p>
-    <div class="sheet"><div class="sheet-inner">
+    <div class="sheet"><div class="sheet-inner sheet-actions">
+      <button class="btn back" type="button" data-act="back" ${state.submitting ? 'disabled' : ''}>Back</button>
       <button class="btn" data-act="confirm" ${state.submitting ? 'disabled aria-busy="true"' : ''}>${state.submitting ? '<span class="spinner"></span>Reserving…' : state.notice ? 'Try again' : 'Confirm &amp; reserve'}</button>
     </div></div>
   </section>`;
@@ -452,6 +453,9 @@ app.addEventListener('click', (e) => {
   if (act === 'change') { readForm(); state.notice = null; go('select'); }
   if (act === 'edit') { state.notice = null; go('info'); }
   if (act === 'confirm') confirm();
+  // Back one step. Same as Change (Step 2) and Edit (Step 3), so selections and typed details are kept.
+  if (act === 'back' && state.screen === 'info') { readForm(); state.notice = null; go('select'); }
+  if (act === 'back' && state.screen === 'review' && !state.submitting) { state.notice = null; go('info'); }
 });
 
 app.addEventListener('keydown', (e) => {
