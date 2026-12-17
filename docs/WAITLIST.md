@@ -37,8 +37,7 @@ in, and the passcode is remembered on that device.
 
 - **A night ends at 3am, not midnight.** A guest joining at 1am Saturday is
   asking about Friday night. `lib/nights.js` shifts the clock back three hours in
-  Austin time before taking the date, the same business-date rule the venue's
-  nightly reconciliation uses.
+  Austin time before taking the date.
 - **Same phone, same night keeps its place.** Signing up twice does not create a
   second entry or move the guest to the back; it returns "already on the list".
   The same phone on a different night is a new entry.
