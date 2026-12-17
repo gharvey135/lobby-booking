@@ -162,25 +162,6 @@ The `ref` code is the same reference the guest sees on their confirmation
 screen. Set `TABLELIST_NOTES_IN_NAME=0` to send the plain name instead; notes
 and planned bottles are then not saved anywhere.
 
-## Limits
-
-- **No sandbox means live writes are only checked by hand.** The tests run
-  against the mock, which copies the record shape of real API responses. The
-  create and cancel calls are written to TableList's docs; the manual test
-  booking in `docs/OPERATIONS.md` is how a change to them is checked.
-- **The double-booking guard narrows the race, it cannot remove it.** TableList
-  has no lock, so a booking made in TableList's own app during the
-  create-and-recheck window is resolved by cancelling the later one.
-- **The booking page is public.** Anyone with the link can book. The honeypot
-  stops simple bots; there is no other rate limiting.
-- **The in-flight dedupe is per server instance.** Repeats that land on
-  different Worker instances are caught by the TableList check in step 1, not
-  by the `requestId`.
-- **Tables, minimums and nights are config, not data.** Changing them means
-  editing `config/venue.js` and deploying.
-- **US phone numbers**, or international with a leading `+`. No email.
-- **Staff waitlist auth is a shared passcode**, not per-user accounts.
-
 ## Deploying
 
 `npm run deploy` publishes the Worker with `wrangler`. It needs a Cloudflare
