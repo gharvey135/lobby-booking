@@ -1,253 +1,187 @@
-# The Lobby Social Bar — table booking page
+# lobby-booking
 
-A mobile web page a guest opens from a text message:
+Guest table booking and a waitlist for The Lobby Social Bar in Austin, a venue
+I co-own. It runs in production on Cloudflare Workers and writes reservations
+straight into TableList, the venue's reservation system.
 
-**pick a night → pick one or more tables → enter name, phone and party size → confirm →
-the reservation appears in Tablelist on that night.** No app, no login, no payment.
+## The problem
 
-Staff do not re-type anything. Tablelist stays the only record of reservations.
+Bottle-service tables are sold through TableList. Before this, staff typed
+each guest's reservation into TableList by hand, and on sold-out nights there
+was nowhere to put the overflow.
 
-## How it behaves
+Putting a booking page directly on TableList's API had four obstacles:
 
-- The first screen shows the upcoming nights, the whole floor map and each
-  table's bottle minimum. It never shows which tables are taken.
-- The night the guest picks is the date the reservation is created on in
-  Tablelist, and the date shown on their confirmation.
-- A guest can select several tables; they are booked together as one Tablelist
-  reservation. Capacity and bottle minimums add up (two floor tables = up to
-  20 guests, 4 bottle minimum).
-- Availability is checked when the guest taps **Confirm & Reserve**.
-- If the table has been taken in the meantime, the guest sees "That table was
-  just reserved. Please choose another table." and the map then shows which
-  tables are still open. Everything they typed is kept. If they chose several
-  tables and only one is taken, nothing is booked, the taken one is named, and
-  the others stay selected.
-- The confirmation screen only appears after Tablelist has accepted the
-  reservation.
+- **No sandbox.** The account's key is rejected by TableList's dev API, so the
+  only place to test a write is the real account.
+- **No double-booking guard.** The API accepts a second reservation on a table
+  that is already taken. The venue's own history has several reservations on
+  one table on one night.
+- **Two ID sets.** Each table has two TableList IDs in this account, and which
+  set a night uses varies.
+- **No idempotency key, no notes field, and party size is not saved** on table
+  reservations.
 
-## What is in this folder
+What was verified about the API, and what was not, is in
+[`TABLELIST_INTEGRATION_NOTES.md`](TABLELIST_INTEGRATION_NOTES.md). How this
+fits with the venue's other integrations is in the
+[venue-integration write-up](https://github.com/gharvey135/venue-integration#running-in-production-at-the-lobby).
 
-| Path | What it is |
+## What is live
+
+| Page | What it does |
 |---|---|
-| `config/venue.js` | **The file you edit.** Tables, minimums, capacities, map positions, bookable nights, dress code, policies. |
-| `public/` | The page the guest sees (`index.html`, `app.js`, `styles.css`). |
-| `api/event.js` | Sends the table catalog to the page. |
-| `api/reservations.js` | Receives the booking and talks to Tablelist. |
-| `lib/reserve.js` | The booking rules: check, create, re-check. |
-| `lib/tablelist.js` | The real Tablelist connection. The only file that touches the API key. |
-| `lib/mock.js` | A pretend Tablelist for testing. |
-| `src/worker.js`, `wrangler.jsonc` | The Cloudflare entry point and settings. |
-| `test/` | Automated tests of the booking rules. |
-| `TABLELIST_INTEGRATION_NOTES.md` | What was verified about Tablelist's API and what was not. |
+| [/book](https://lobby-booking.plain-wood-cd17.workers.dev/book) | A guest picks a night, picks one or more tables on a floor map, enters name, phone and party size, and confirms. The reservation is created in TableList. No app, login or payment. |
+| [/waitlist](https://lobby-booking.plain-wood-cd17.workers.dev/waitlist) | For sold-out nights. A guest picks a night and leaves name, phone, party size and planned bottles. Stored in Cloudflare D1. |
+| `/waitlist-staff` | The staff view of the waitlist: tonight first, then future nights. Needs a passcode. |
 
-There is no database and nothing to install. It needs Node.js 20 or newer.
+Production runs with `TABLELIST_MODE` set to `live` (see `wrangler.jsonc`), and
+`/api/event` reports `testMode: false`.
 
-## Run it on your Mac
+**If you are trying it:** the waitlist is fine to try. Please do not confirm a
+booking on the live site; it reserves a real table. Use the local mock below
+instead.
+
+## How a booking is decided
+
+The logic is in `lib/reserve.js`. TableList is the only record; the app keeps
+no booking state of its own.
+
+1. **Check before.** Read the night's table reservations. If this guest
+   already holds these tables (same phone and last name), return that
+   reservation instead of creating another. If anyone else holds one of them,
+   return a conflict with the tables that are still open.
+2. **Create** one TableList reservation holding every chosen table, using the
+   table ID set that night already uses.
+3. **Check after.** Read the night again. If another reservation landed on one
+   of these tables first (earliest `created` wins, ties broken by ID so both
+   sides agree), cancel ours and return a conflict. If TableList stored it on a
+   different night than asked, cancel it and return an error. Only then does the
+   guest see a confirmation.
+
+Other decisions, each covered by a test:
+
+- **Fails safe to mock.** Anything other than `TABLELIST_MODE=live` uses a
+  pretend TableList (`lib/client.js`), so a missing setting can never write to
+  the real account. In mock mode the page shows a "Test mode" banner.
+- **Duplicate submits make one reservation.** The same `requestId` on one
+  server instance shares one attempt (`api/reservations.js`). Across instances,
+  step 1 recognises the guest's existing reservation.
+- **A create that timed out but landed** is found in step 3 and confirmed,
+  rather than booked twice.
+- **Only reads are retried.** A `429` on a GET is retried up to twice; POSTs are
+  never retried, since a retried create could make a second reservation. Every
+  call has an 8 second timeout (`lib/tablelist.js`).
+- **Multi-table is all or nothing.** If one of several chosen tables is taken,
+  nothing is booked and the taken table is named.
+- **Tables are matched by name as well as ID**, so a reservation made under
+  either ID set counts as taken.
+- **Honeypot.** A hidden `website` field; submissions that fill it are dropped
+  silently on both the booking and waitlist endpoints.
+- **The page never shows availability up front.** `/api/event` sends the
+  catalog only, with no TableList IDs. Availability is checked on Confirm.
+- **Notes go in the name.** TableList has no notes field and drops party size,
+  so party size, planned bottles, notes and the guest's reference code are
+  appended to the reservation name, where staff see them (see below).
+- **Waitlist** (`api/waitlist.js`, `lib/waitlist.js`): the same phone on the
+  same night keeps its original place; staff removals are soft (rows are kept as
+  `removed`); staff endpoints need the `WAITLIST_STAFF_KEY` passcode. A night
+  runs until 3am Austin time (`lib/nights.js`).
+
+## Run it locally
+
+Needs Node.js 20 or newer. No TableList key and no Cloudflare account needed.
 
 ```
-cd ~/lobby-booking
-npm run dev:mock
+git clone https://github.com/gharvey135/lobby-booking
+cd lobby-booking
+npm ci
+npm test            # 34 tests: booking rules and waitlist
+npm run dev:mock    # http://localhost:3000/book against a pretend TableList
 ```
 
-Open http://localhost:3000/book. To see it at phone size, open it in Safari and
-use Develop → Enter Responsive Design Mode, or open the same address on your
-phone while on the same Wi-Fi using your Mac's IP address.
-
-Run the tests with `npm test`.
-
-## Mock mode
-
-`npm run dev:mock` uses a pretend Tablelist, so you can click through
-everything without touching the real account. It has three built-in situations:
+The mock has three built-in situations:
 
 | Pick this table | What happens |
 |---|---|
-| **F2** or **DJ5** | Already reserved: you get the "just reserved" message and the replacement map. |
-| **DJ6** | The first Confirm fails as if Tablelist were down. Tap **Try again** and it works. |
-| Any other | Books normally. Book the same table again with a different phone number and it is refused. |
+| **F2** or **DJ5** | Already reserved: the guest sees "That table was just reserved" and a map of what is still open. |
+| **DJ6** | The first Confirm fails as if TableList were down. **Try again** works. |
+| Any other | Books normally. Booking the same table again with a different phone number is refused. |
 
-Mock bookings are forgotten when you stop the server.
+`http://localhost:3000/waitlist` and `/waitlist-staff` also work locally. The
+waitlist is kept in memory and the staff passcode is `dev`. Mock bookings and
+waitlist entries are forgotten when the server stops.
 
-## Settings (environment variables)
+## Layout
 
-| Name | Value | Notes |
-|---|---|---|
-| `TABLELIST_MODE` | `mock` or `live` | Anything other than `live` means mock, so a missing setting can never write to the real account. |
-| `TABLELIST_API_KEY` | your Tablelist key | From TablelistPro → Organization → API Keys. Only needed for `live`. |
-| `TABLELIST_VENUE_ID` | `397b6b81c74e83d2` | The Lobby at 6W. |
-| `TABLELIST_NOTES_IN_NAME` | `1` (default) or `0` | See "Notes and planned bottles" below. |
+| Path | What it is |
+|---|---|
+| `config/venue.js` | Tables, minimums, capacities, map positions, bookable nights, venue copy. |
+| `public/` | The guest pages (booking, waitlist, staff waitlist, bottle menu). |
+| `api/` | Request handlers: `event.js` (catalog), `reservations.js` (booking), `waitlist.js`. |
+| `lib/reserve.js` | The booking decision described above. |
+| `lib/tablelist.js` | The real TableList client. The only file that reads the API key. |
+| `lib/mock.js` | The pretend TableList used by `dev:mock` and the tests. |
+| `lib/waitlist.js`, `lib/nights.js` | Waitlist validation and storage (D1 in production, memory locally), and night boundaries. |
+| `migrations/` | D1 schema for the waitlist. |
+| `src/worker.js`, `wrangler.jsonc` | Cloudflare entry point and config. |
+| `dev-server.mjs` | Local server used by `npm run dev` and `npm run dev:mock`. |
+| `test/` | `node --test` suites. |
+| `docs/OPERATIONS.md` | Runbook for the venue: deploying, changing tables and nights, the waitlist, pausing bookings. |
 
-On your Mac these live in `.env.local`, which is already set up with your key
-and is ignored by Git. `.env.example` shows the format with no secrets.
+## Known TableList limitations
 
-`npm run dev` uses whatever `.env.local` says (currently **live**).
-`npm run dev:mock` always uses mock.
-
-## Changing tables and minimums
-
-Open `config/venue.js`. Each table is one line:
-
-```js
-T('F5', ['59f614f951c134d8', '8c7c1ffb5350449f'], 'floor', 'diamond', 9.15, 17.65, 11.9),
-```
-
-That is: name, its Tablelist IDs (do not change these), category, shape
-(`rect`, `diamond` or `circle`), position on the map (left, top, on a
-100 × 65 grid) and size.
-
-Every table seats up to 10. Floor tables (F1–F6, S1, S2) have a 2 bottle
-minimum and DJ tables (DJ1–DJ6) have 3. Those defaults are in `DEFAULTS` and
-`T` just above the table list. To change one table, add fields at the end:
-
-```js
-T('DJ1', [...], 'dj', 'rect', 86.6, 51.2, 11.4, { bottleMinimum: 5, maximumCapacity: 12 }),
-```
-
-To take a table off the map add `{ active: false }`. The dance floor, DJ booth
-and front door are in `fixtures` and cannot be booked.
-
-## Changing the bottle menu
-
-The "Bottle Menu" link on the first screen opens a menu page
-(`public/menu.html`) showing two images, `public/menu-1.jpg` and
-`public/menu-2.jpg`. To update the menu, export each page of the new menu as
-a JPEG about 820 pixels wide and save them over those two files.
-
-## Changing which nights can be booked
-
-In the same file, under `schedule`:
-
-```js
-openWeekdays: [4, 5, 6],   // Thursday, Friday, Saturday
-weeksAhead: 8,             // how far ahead guests can book
-doors: '10 PM',
-closedDates: [],           // e.g. ['2026-11-26'] to hide a night
-extraDates: [],            // e.g. ['2026-12-31'] to add one
-nights: {},                // anything different about one night
-```
-
-Guests see every open night from today through `weeksAhead`. For a night with
-a different doors time, a name, or different minimums:
-
-```js
-nights: {
-  '2026-10-31': { title: 'Halloween', doors: '9 PM', tableOverrides: { DJ1: { bottleMinimum: 5 } } },
-},
-```
-
-The plain link `https://your-site/book` opens on the next open night. To send
-a guest straight to a night, add the date: `/book?date=2026-10-09`. They can
-still change it.
-
-## Connecting Tablelist for real
-
-1. Read "Before going live" below and do the test booking.
-2. Set `TABLELIST_MODE=live` and the key (locally in `.env.local`; on the
-   live site they are already set, see below).
-
-Never put the key in any file other than `.env.local`. It is never sent to the
-guest's phone.
-
-## The live site (Cloudflare)
-
-The site runs on Cloudflare as a Worker named `lobby-booking`, separate from
-the other Lobby workers:
-
-**https://lobby-booking.plain-wood-cd17.workers.dev/book**
-
-To send a guest straight to a night, add the date:
-`.../book?date=2026-10-09`.
-
-After any change (tables, minimums, nights, wording, menu images), publish it:
-
-```
-cd ~/lobby-booking
-npm test
-npm run deploy
-```
-
-Settings live in `wrangler.jsonc`. The Tablelist key is stored as a Cloudflare
-secret and is not in any file here; to replace it run
-`npx wrangler secret put TABLELIST_API_KEY` and paste the new key.
-
-To pause real bookings, change `TABLELIST_MODE` to `"mock"` in
-`wrangler.jsonc` and run `npm run deploy`. The page then shows a yellow
-"Test mode" banner and books nothing. Change it back to `"live"` to resume.
-
-To see what guests attempted and what came back: `npx wrangler tail`.
-
-## Before going live
-
-Tablelist offers this account no test environment, so nothing has ever been
-written to Tablelist by this app. Do this once:
-
-1. Add a throwaway date far in the future to `extraDates` in `config/venue.js`.
-2. Run `npm run dev`, pick that date, and book a table as yourself.
-3. In Tablelist, check the reservation is on the right night, on the right
-   table on the floor plan, with the name, phone and party size.
-4. Cancel it in Tablelist and remove the throwaway date.
-
-If step 3 looks wrong, do not go live; the details are in
-`TABLELIST_INTEGRATION_NOTES.md`.
-
-## Known Tablelist limitations
-
-- **Tablelist does not stop double bookings.** Your own history has more than
-  one reservation on the same table on the same night. So this app checks the
-  night's reservations itself, before and after creating. A table counts as
-  taken if it has a reservation that is not cancelled, denied or closed.
-- **Tables have two sets of IDs in your account**, and which set a night uses
-  varies. The app works out the right one from that night's existing
-  reservations. On a night with no reservations at all it uses the first set
-  and says so in the server log. S1 and S2 have only ever had one ID, so that
-  one is always used.
-- **No notes or bottle-count field.** See below.
-- **No way to list tables or minimums** from Tablelist, which is why they live
+- **TableList does not stop double bookings.** The app checks the night's
+  reservations itself, before and after creating. A table counts as taken if
+  it has a reservation that is not cancelled, denied or closed.
+- **Tables have two sets of IDs.** The app works out the right set from that
+  night's existing reservations. On a night with no reservations at all it uses
+  the first set and says so in the server log. S1 and S2 have only one ID.
+- **No notes or bottle-count field**, and party size is accepted but not saved.
+  See below.
+- **No way to list tables or minimums** from TableList, which is why they live
   in `config/venue.js`.
-- **No "do not repeat" key** for submissions. The app prevents duplicates
-  itself: the same phone number and last name on the same table and night is
-  treated as the same reservation, however many times Confirm is sent.
-- If someone books a table directly in Tablelist during the second or two a
+- **No idempotency key.** The same phone number and last name on the same table
+  and night is treated as the same reservation, however many times Confirm is
+  sent.
+- If someone books a table directly in TableList during the second or two a
   guest's booking is in flight, the later of the two is cancelled
   automatically. If that cancel fails, the server log says
   `DOUBLE BOOKING ... NEEDS STAFF ATTENTION`.
 
 ### Notes and planned bottles
 
-Tablelist has nowhere to store these, so they are added to the reservation
+TableList has nowhere to store these, so they are added to the reservation
 name, where staff will see them:
 
 `Georgia Smith (party of 10; plans 4 btl; ref K7M2QD; Birthday celebration)`
 
-Party size is there too because Tablelist's API accepts a guest count but
-does not save it. The `ref` code is the same reference the guest sees on
-their confirmation screen.
+The `ref` code is the same reference the guest sees on their confirmation
+screen. Set `TABLELIST_NOTES_IN_NAME=0` to send the plain name instead; notes
+and planned bottles are then not saved anywhere.
 
-Set `TABLELIST_NOTES_IN_NAME=0` to send the plain name instead; notes and
-planned bottles are then not saved anywhere.
+## Limits
 
-## Assumptions to check
+- **No sandbox means live writes are only checked by hand.** The tests run
+  against the mock, which copies the record shape of real API responses. The
+  create and cancel calls are written to TableList's docs; the manual test
+  booking in `docs/OPERATIONS.md` is how a change to them is checked.
+- **The double-booking guard narrows the race, it cannot remove it.** TableList
+  has no lock, so a booking made in TableList's own app during the
+  create-and-recheck window is resolved by cancelling the later one.
+- **The booking page is public.** Anyone with the link can book. The honeypot
+  stops simple bots; there is no other rate limiting.
+- **The in-flight dedupe is per server instance.** Repeats that land on
+  different Worker instances are caught by the TableList check in step 1, not
+  by the `requestId`.
+- **Tables, minimums and nights are config, not data.** Changing them means
+  editing `config/venue.js` and deploying.
+- **US phone numbers**, or international with a leading `+`. No email.
+- **Staff waitlist auth is a shared passcode**, not per-user accounts.
 
-These were chosen to get a working page and are all in `config/venue.js`:
+## Deploying
 
-- **Venue copy** (dress code, policies, booking blurb, contact line) and the
-  **10 PM doors time** are yours to edit at the top of `config/venue.js`.
-- **Open nights** are Thursday, Friday and Saturday, bookable up to 8 weeks
-  ahead, including tonight. That is taken from the nights your Tablelist
-  history has reservations on.
-- Guests cannot book more people than a table's maximum; they are told to pick
-  a larger table or text the venue.
-- US phone numbers, or international with a leading `+`. Email is not asked for.
-- The page is not password protected. Anyone with the link can book. A hidden
-  field blocks simple bots; there is no other rate limiting.
-
-## Waitlist (for sold-out nights)
-
-- Guest link to share: `/waitlist`. Guests pick a night (Thu, Fri or Sat, up to eight weeks ahead) and give first and last name, phone, party size and a bottle commitment of 1, 2, 3 or 4+.
-- A night runs until 3am the next morning, Austin time, so 1am Saturday is still Friday night. See `lib/nights.js`. Closed and extra nights come from `schedule` in `config/venue.js`.
-- Guests pick the date from a month calendar; only open nights (8 weeks ahead) can be tapped.
-- Staff list: `/waitlist-staff`. "Tonight" is on top on open nights, then a "Future Waitlist" divider grouped by date. A live wait timer shows only for guests who signed up on the night they asked for; every card shows the join time. It updates itself every 30 seconds.
-- **Remove** takes one guest off immediately, with an 8-second Undo. **Refresh** asks to confirm, then clears everyone on every night. Rows are kept in the database as `removed`, never deleted.
-- The staff passcode is the `WAITLIST_STAFF_KEY` secret, with a local copy in `.waitlist-staff-key`, which is gitignored. A link ending in `#key=PASSCODE` signs a phone in, and the passcode is remembered on that device.
-- Storage is the D1 database `lobby-waitlist`, with the schema in `migrations/`. Apply new migrations with `npx wrangler d1 migrations apply lobby-waitlist --remote`.
-- The same phone number signing up twice for the same night keeps its original place.
+`npm run deploy` publishes the Worker with `wrangler`. It needs a Cloudflare
+account and the `TABLELIST_API_KEY` and `WAITLIST_STAFF_KEY` secrets, so it is
+for the venue, not for reviewers. The full runbook is in
+[`docs/OPERATIONS.md`](docs/OPERATIONS.md).

@@ -1,5 +1,9 @@
 # Tablelist integration notes
 
+> Note (2026-12-16): this records what was known on 2026-10-01, before launch.
+> The app has since gone live and creates reservations in the real account
+> (`TABLELIST_MODE` is `live` in `wrangler.jsonc`).
+
 Researched 2026-10-01 against the official docs and, read-only, against The
 Lobby's real Tablelist account. Each claim below is marked:
 
