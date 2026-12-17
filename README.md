@@ -86,7 +86,8 @@ Other decisions, each covered by a test:
 - **Waitlist** (`api/waitlist.js`, `lib/waitlist.js`): the same phone on the
   same night keeps its original place; staff removals are soft (rows are kept as
   `removed`); staff endpoints need the `WAITLIST_STAFF_KEY` passcode. A night
-  runs until 3am Austin time (`lib/nights.js`).
+  runs until 3am Austin time (`lib/nights.js`). The full waitlist write-up is in
+  [`docs/WAITLIST.md`](docs/WAITLIST.md).
 
 ## Run it locally
 
@@ -128,6 +129,7 @@ waitlist entries are forgotten when the server stops.
 | `dev-server.mjs` | Local server used by `npm run dev` and `npm run dev:mock`. |
 | `test/` | `node --test` suites. |
 | `docs/OPERATIONS.md` | Runbook for the venue: deploying, changing tables and nights, the waitlist, pausing bookings. |
+| `docs/WAITLIST.md` | How the waitlist works and why: night boundaries, keeping a guest's place, soft deletes, limits. |
 
 ## Known TableList limitations
 
